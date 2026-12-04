@@ -9,7 +9,7 @@ Realistic 3D mechanical puzzle boxes for the phone (Three.js, no build step).
 - **Drag a loose object off the screen**: store it in the bag, then drag it from the bag onto the box
 
 ## Puzzles
-1. The Slider Box
+1. The Clockmaker's Chest (3D assets made with Higgsfield: GPT Image 2.6 → Meshy v7 GLB)
 
 ## Run locally
 `python3 -m http.server` in this folder, then open http://localhost:8000.

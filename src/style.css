@@ -47,3 +47,11 @@ button { font: inherit; cursor: pointer; }
 #win { justify-content: flex-end; padding-bottom: calc(env(safe-area-inset-bottom) + 70px);
   background: linear-gradient(transparent 45%, #0d0907e6 80%); animation: fadeIn .8s ease; }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+#bg { position: fixed; inset: -12px; background: #0d0907 url(../assets/bg.jpg) center 30% / cover no-repeat;
+  filter: blur(3px) brightness(.78) saturate(1.05); transform: scale(1.03); }
+#vignette { position: fixed; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse 85% 70% at 50% 55%, transparent 55%, #000a 100%); }
+.slot img, #ghost img { width: 50px; height: 50px; object-fit: contain; pointer-events: none; filter: drop-shadow(0 2px 3px #000a); }
+#ghost img { width: 72px; height: 72px; }
+#startBtn:disabled { opacity: .6; }
+.screen { background: radial-gradient(ellipse at 50% 40%, #1a100acc, #0d0907ee 75%); }
