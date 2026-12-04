@@ -546,7 +546,7 @@ const gltf = new GLTFLoader();
 const loadGLB = (url) => new Promise((res) => gltf.load(url, (g) => res(g), undefined, () => res(null)));
 const prog = $('#startBtn');
 prog.disabled = true; prog.textContent = 'Loading…';
-Promise.all(['assets/models/chest_base.glb', 'assets/models/chest_lid.glb', 'assets/models/key.glb'].map(loadGLB)).then(([b, l, k]) => {
+Promise.all(['assets/models/chest_base.gltf.json', 'assets/models/chest_lid.gltf.json', 'assets/models/key.gltf.json'].map(loadGLB)).then(([b, l, k]) => {
   build({ base: b.scene, lid: l?.scene || null, keyGltf: k });
   box.rotation.set(0.3, -0.6, 0);
   prog.disabled = false; prog.textContent = 'Start';
