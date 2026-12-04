@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Bizee Brain">
+<meta name="theme-color" content="#0d0907">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="icon" href="icons/icon-192.png">
+<title>Bizee Brain</title>
+<link rel="stylesheet" href="src/style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three/three.module.min.js",
+  "three/addons/": "./vendor/three/addons/"
+} }
+</script>
+</head>
+<body>
+<div id="stage"></div>
+
+<div id="hud" class="hidden">
+  <div id="timer">00:00</div>
+  <div id="level">01 · The Slider Box</div>
+  <button id="hintBtn" aria-label="Hint">?</button>
+</div>
+<div id="toast"></div>
+<div id="hint" class="hidden"><div id="hintText"></div><button id="hintClose">OK</button></div>
+<div id="bag" class="hidden"><div class="slot" data-i="0"></div><div class="slot" data-i="1"></div><div class="slot" data-i="2"></div><div class="slot" data-i="3"></div></div>
+<div id="ghost"></div>
+
+<div id="start" class="screen">
+  <div class="brand">BIZEE<br>BRAIN</div>
+  <div class="sub">Puzzle 01 — The Slider Box</div>
+  <ul class="how">
+    <li><b>Two fingers</b> turn the box · pinch to zoom</li>
+    <li><b>One finger</b> slides a part along its groove</li>
+    <li><b>Tap</b> to press, turn or switch</li>
+    <li><b>Drag an object off the screen</b> to keep it</li>
+  </ul>
+  <button id="startBtn">Start</button>
+</div>
+
+<div id="win" class="screen hidden">
+  <div class="brand small">SOLVED</div>
+  <div id="winStats" class="sub"></div>
+  <button id="againBtn">Play again</button>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
