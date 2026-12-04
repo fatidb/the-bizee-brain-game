@@ -158,6 +158,22 @@ function renderBag() {
   document.querySelectorAll('.slot').forEach((s, i) => { s.innerHTML = bag[i] ? ICONS[bag[i]] : ''; s.classList.toggle('full', !!bag[i]); });
 }
 
+// ---------- difficulty ----------
+const r4 = () => 2 + Math.floor(Math.random() * 3); // 2..4 (the dials start on 1)
+const DIFFS = {
+  apprentice: { label: 'Apprentice', dials: 1, code: [], realLockBehind: false, hints: Infinity,
+    plateTitle: 'Bizee Brain', plateNote: 'Every secret has a mechanism.', video: 'assets/video/win.mp4' },
+  craftsman: { label: 'Craftsman', dials: 1, code: [r4()], realLockBehind: false, hints: 3,
+    plateTitle: 'Set the dial to', plateNote: '— the Clockmaker', video: 'assets/video/win.mp4' },
+  master: { label: 'Master', dials: 3, code: [1 + Math.floor(Math.random() * 4), r4(), 1 + Math.floor(Math.random() * 4)], realLockBehind: true, hints: 0,
+    plateTitle: 'Set the dials, left to right', plateNote: 'The true lock lies behind.', video: 'assets/video/win_master.mp4' },
+};
+let DIFF = DIFFS.apprentice, MODE = 'apprentice';
+const store = {
+  get(k) { try { return JSON.parse(localStorage.getItem('bb.' + k)); } catch (_) { return null; } },
+  set(k, v) { try { localStorage.setItem('bb.' + k, JSON.stringify(v)); } catch (_) { /* private mode */ } },
+};
+
 // ---------- world state ----------
 const box = new THREE.Group(); scene.add(box);
 const parts = [];
@@ -166,6 +182,7 @@ function setSlide(p, v) { p.value = v; p.obj.position.copy(p.base).addScaledVect
 function wiggle(p) { const v = p.value; setSlide(p, Math.min(p.max, v + 0.03)); setTimeout(() => setSlide(p, v), 90); sfx.wood(); }
 
 let strip, panel, key, keyhole, lidPivot, gem, gemLight, glow, keyObj, keyHome, keyHolder;
+const dials = [];
 let dialOn = false, keyInserted = false, keyTurned = false, opened = false;
 const solved = { strip: false, panel: false };
 
@@ -202,22 +219,39 @@ function build({ base, lid, keyGltf }) {
     onTap() { wiggle(this); toast('This strip feels a little loose…'); },
   });
 
-  // 2) brass dial hidden under the strip
-  const dial = new THREE.Group(); dial.position.set(dialX, sy, stripZ - 0.03); box.add(dial);
-  mk(B(0.17, 0.17, 0.01), M.brassDark, 0, 0, 0, dial);
-  const knob = new THREE.Group(); knob.position.z = 0.01; dial.add(knob);
-  const disc = mk(new THREE.CylinderGeometry(0.065, 0.065, 0.012, 32), M.brass, 0, 0, 0, knob); disc.rotation.x = Math.PI / 2;
-  mk(B(0.014, 0.11, 0.006), M.hole, 0, 0, 0.008, knob);
-  dial.add(hitProxy(0.3, 0.26, 0.02, 0, 0, 0.005));
-  part(dial, {
-    type: 'tap',
-    onTap() {
-      if (strip.value < 0.5) return;
-      dialOn = !dialOn; animate(knob.rotation, 'z', dialOn ? -Math.PI / 2 : 0, 0.18);
-      sfx.metal();
-      if (dialOn) setTimeout(() => { sfx.gears(); toast('Gears turn somewhere inside…'); }, 250);
-    },
-  });
+  // 2) brass dials hidden under the strip, numbered 1-4 (the pointer starts on 1)
+  const numTex = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
+    const g = x.createLinearGradient(0, 0, 128, 128); g.addColorStop(0, '#8a6626'); g.addColorStop(1, '#5c4116');
+    x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+    x.fillStyle = '#f3d58a'; x.font = 'bold 30px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText('1', 64, 16); x.fillText('2', 112, 64); x.fillText('3', 64, 112); x.fillText('4', 16, 64);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const dialMat = new THREE.MeshStandardMaterial({ map: numTex, metalness: 0.7, roughness: 0.4 });
+  for (let i = 0; i < DIFF.dials; i++) {
+    const dial = new THREE.Group(); dial.position.set(dialX + i * 0.25, sy, stripZ - 0.03); box.add(dial);
+    mk(B(0.2, 0.2, 0.01), dialMat, 0, 0, 0, dial);
+    const knob = new THREE.Group(); knob.position.z = 0.01; dial.add(knob);
+    const disc = mk(new THREE.CylinderGeometry(0.055, 0.055, 0.012, 32), M.brass, 0, 0, 0, knob); disc.rotation.x = Math.PI / 2;
+    mk(B(0.016, 0.06, 0.006), M.hole, 0, 0.025, 0.008, knob); // pointer
+    dial.add(hitProxy(0.24, 0.24, 0.02, 0, 0, 0.005));
+    const d = { pos: 1, knob, obj: dial };
+    dials.push(d);
+    part(dial, {
+      type: 'tap',
+      onTap() {
+        if (strip.value < 0.5) return;
+        d.pos = (d.pos % 4) + 1;
+        animate(knob.rotation, 'z', -(d.pos - 1) * Math.PI / 2, 0.18);
+        sfx.metal();
+        const was = dialOn;
+        dialOn = DIFF.code.length ? dials.every((q, j) => q.pos === DIFF.code[j]) : dials[0].pos !== 1;
+        if (dialOn && !was) setTimeout(() => { sfx.gears(); toast('Gears turn somewhere inside…'); }, 250);
+        else if (!dialOn && was) setTimeout(() => sfx.thunk(), 200);
+      },
+    });
+  }
 
   // 3) right end panel on two brass rails, slides toward the back once the dial is set
   const py = yMin + H * 0.5, ph = H * 0.42, pd = 1.15, pz0 = zMax - 0.22 - pd / 2;
@@ -251,51 +285,104 @@ function build({ base, lid, keyGltf }) {
     onTap() { toast('A brass key. Drag it off the screen to keep it.'); },
   });
 
-  // 5) keyhole — the engraved escutcheon is part of the model; find its spot and cover it with a touch target
-  // the escutcheon sticks out of the front panel: scan the centre line for the biggest bump
+  // 5) keyholes — the engraved escutcheons are part of the model (front, and a mirrored one on the back).
+  // Find each by the bump it makes in the panel and cover it with a touch target.
   let ky = yMax - H * 0.3, best = -Infinity;
   for (let y = yMin + H * 0.35; y < yMax - 0.05; y += 0.01) {
-    const d = frontZ(0, y) - frontZ(0.55, y);
+    const d = frontZ(0, y) - (frontZ(-0.35, y) + frontZ(0.35, y)) / 2;
     if (d > best) { best = d; ky = y; }
   }
-  const kz = frontZ(0, ky);
-  const escut = new THREE.Group(); escut.position.set(0, ky, kz); box.add(escut);
-  escut.add(hitProxy(0.55, 0.55, 0.1, 0, 0, 0.03));
-  keyHolder = new THREE.Group(); escut.add(keyHolder);
-  keyhole = part(escut, {
-    type: 'tap', drop: 'key',
-    onTap() {
-      if (!keyInserted) { sfx.rattle(); toast('Locked. There\'s a keyhole…'); return; }
-      if (keyTurned) return;
-      keyTurned = true; sfx.metal();
-      animate(keyHolder.rotation, 'z', -Math.PI / 2, 0.45, () => { sfx.clack(); sfx.gears(); openLid(); });
-    },
-    onDrop() {
-      keyInserted = true;
-      const k = normalise(keyGltf.scene.clone(true), 'x', KL);
-      k.rotation.y = Math.PI / 2; k.position.z = KL * 0.5 - KL * 0.3;
-      keyHolder.add(k); keyHolder.traverse((o) => (o.userData.part = keyhole));
-      keyHolder.position.z = 0.4; animate(keyHolder.position, 'z', 0, 0.35, () => sfx.metal());
-      toast('The key slides in.');
-      return true;
-    },
-  });
-
-  // the generated model also has an escutcheon on the back: make it a decoy
   const backZ = (x, y) => cast(new V3(x, y, -20), new V3(0, 0, 1))?.z ?? zMin;
   let by = ky, bbest = -Infinity;
   for (let y = yMin + H * 0.35; y < yMax - 0.05; y += 0.01) {
-    const d = backZ(0.55, y) - backZ(0, y);
+    const d = (backZ(-0.35, y) + backZ(0.35, y)) / 2 - backZ(0, y);
     if (d > bbest) { bbest = d; by = y; }
   }
-  if (bbest > 0.01) {
-    const decoy = new THREE.Group(); decoy.position.set(0, by, backZ(0, by)); box.add(decoy);
-    decoy.add(hitProxy(0.55, 0.55, 0.1, 0, 0, -0.03));
-    part(decoy, {
-      type: 'tap', drop: 'decoy',
-      onTap() { sfx.rattle(); toast('This keyhole is only decoration…'); },
-    });
+  // the back escutcheon is only painted on the generated texture: in Master, mount a real brass lock over it
+  const hasBack = DIFF.realLockBehind;
+  if (bbest < 0.01 && hasBack) {
+    // find the painted escutcheon: sample the base colour texture along the back centre line and look for brass
+    by = ky;
+    try {
+      let tex = null; baseG.traverse((o) => { if (o.isMesh && o.material.map && !tex) tex = o.material.map; });
+      const img = tex.image; const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
+      const cx = cv.getContext('2d'); cx.drawImage(img, 0, 0, 256, 256); const px = cx.getImageData(0, 0, 256, 256).data;
+      const brass = (uv) => { const u = Math.floor((uv.x % 1) * 255), v = Math.floor((tex.flipY ? 1 - uv.y % 1 : uv.y % 1) * 255); const i = (v * 256 + u) * 4; return (px[i] + px[i + 1]) / 2 - px[i + 2]; };
+      const ys = [];
+      for (let y = yMin + H * 0.35; y < yMax - 0.05; y += 0.01) {
+        rc.set(new V3(0, y, -20), new V3(0, 0, 1)); const h = rc.intersectObject(baseG, true)[0];
+        if (h?.uv && brass(h.uv) > 70) ys.push(y);
+      }
+      // the longest run of brass samples away from the top trim is the escutcheon
+      let run = [], bestRun = [];
+      for (const y of ys) { if (run.length && y - run[run.length - 1] > 0.015) run = []; run.push(y); if (run.length > bestRun.length && run.length < 40) bestRun = run.slice(); }
+      if (bestRun.length > 5) by = (bestRun[0] + bestRun[bestRun.length - 1]) / 2;
+      window.__bbBrass = { n: ys.length, run: bestRun.length, by };
+    } catch (e) { window.__bbBrass = { err: String(e) }; }
   }
+  const realIsBack = hasBack;
+  const makeLock = (pos, back, real) => {
+    const g = new THREE.Group(); g.position.copy(pos); if (back) g.rotation.y = Math.PI; box.add(g);
+    g.add(hitProxy(0.55, 0.55, 0.1, 0, 0, 0.03));
+    const holder = new THREE.Group(); g.add(holder);
+    const p = part(g, {
+      type: 'tap', drop: 'key', real, holder,
+      onTap() {
+        if (!keyInserted || !real) {
+          sfx.rattle();
+          toast(real || DIFF.realLockBehind ? 'Locked. There\'s a keyhole…' : 'This keyhole is only decoration…');
+          return;
+        }
+        if (keyTurned) return;
+        keyTurned = true; sfx.metal();
+        animate(holder.rotation, 'z', -Math.PI / 2, 0.45, () => { sfx.clack(); sfx.gears(); openLid(); });
+      },
+      onDrop() {
+        if (!real) {
+          sfx.rattle();
+          toast(DIFF.realLockBehind ? 'The key slides in… but it will not turn. A fake!' : 'The key won\'t go in. This keyhole is a fake.');
+          return false;
+        }
+        keyInserted = true;
+        const k = normalise(keyGltf.scene.clone(true), 'x', KL);
+        k.rotation.y = Math.PI / 2; k.position.z = KL * 0.5 - KL * 0.3;
+        holder.add(k); holder.traverse((o) => (o.userData.part = p));
+        holder.position.z = 0.4; animate(holder.position, 'z', 0, 0.35, () => sfx.metal());
+        toast(DIFF.realLockBehind ? 'This one turns smoothly…' : 'The key slides in.');
+        return true;
+      },
+    });
+    return p;
+  };
+  const front = makeLock(new V3(0, ky, frontZ(0, ky)), false, !realIsBack);
+  let backLock = null;
+  if (hasBack) {
+    const bz = Math.min(backZ(-0.2, by), backZ(0.2, by), backZ(0, by)) - 0.004;
+    backLock = makeLock(new V3(0, by, bz), true, true);
+    const esc = new THREE.Group(); backLock.obj.add(esc);
+    const plateM = mk(new THREE.CylinderGeometry(0.15, 0.15, 0.02, 48), M.brass, 0, 0, 0.01, esc); plateM.rotation.x = Math.PI / 2;
+    const ring = mk(new THREE.TorusGeometry(0.15, 0.012, 10, 48), M.brassDark, 0, 0, 0.02, esc);
+    const h1 = mk(new THREE.CylinderGeometry(0.032, 0.032, 0.004, 20), M.hole, 0, 0.022, 0.021, esc); h1.rotation.x = Math.PI / 2;
+    mk(B(0.026, 0.075, 0.004), M.hole, 0, -0.024, 0.021, esc);
+    for (const a of [0, 1, 2, 3]) mk(new THREE.SphereGeometry(0.013, 10, 8), M.brass, Math.cos(a * Math.PI / 2 + Math.PI / 4) * 0.115, Math.sin(a * Math.PI / 2 + Math.PI / 4) * 0.115, 0.02, esc);
+    esc.traverse((o) => (o.userData.part = backLock));
+    backLock.holder.position.z = 0.02;
+  }
+  keyhole = realIsBack ? backLock : front;
+
+  // 6) engraved brass plate under the chest — the code for the dials (turn the chest over to read it)
+  const bottomY = cast(new V3(0, -20, 0), new V3(0, 1, 0))?.y ?? yMin;
+  const pc = document.createElement('canvas'); pc.width = 512; pc.height = 300; const px = pc.getContext('2d');
+  const pg = px.createLinearGradient(0, 0, 512, 300); pg.addColorStop(0, '#d9b060'); pg.addColorStop(0.5, '#a97f34'); pg.addColorStop(1, '#c99d4c');
+  px.fillStyle = pg; px.fillRect(0, 0, 512, 300);
+  px.strokeStyle = '#4a3410'; px.lineWidth = 6; px.strokeRect(14, 14, 484, 272);
+  px.fillStyle = '#3a280c'; px.textAlign = 'center';
+  px.font = 'italic 30px Georgia, serif'; px.fillText(DIFF.plateTitle, 256, 70);
+  px.font = 'bold 86px Georgia, serif'; px.fillText(DIFF.code.length ? DIFF.code.join(' · ') : '✦', 256, 175);
+  px.font = 'italic 26px Georgia, serif'; px.fillText(DIFF.plateNote, 256, 245);
+  const ptex = new THREE.CanvasTexture(pc); ptex.colorSpace = THREE.SRGBColorSpace; ptex.anisotropy = 8;
+  const plate = mk(new THREE.PlaneGeometry(1.5, 0.88), new THREE.MeshStandardMaterial({ map: ptex, metalness: 0.85, roughness: 0.35 }), 0, bottomY - 0.004, 0, box);
+  plate.rotation.x = Math.PI / 2;
 
   // LID — hinged at the back top edge
   lidPivot = new THREE.Group(); lidPivot.position.set(0, yMax - 0.02, zMin); box.add(lidPivot);
@@ -486,8 +573,7 @@ document.querySelectorAll('.slot').forEach((slot) => {
       slot.removeEventListener('pointermove', move); slot.removeEventListener('pointerup', up); slot.removeEventListener('pointercancel', up);
       ghost.style.display = 'none';
       const h = hitAt(ev.clientX, ev.clientY);
-      if (h?.part?.drop === item && h.part.onDrop()) { bag.splice(i, 1); renderBag(); }
-      else if (h?.part?.drop === 'decoy') { sfx.rattle(); toast('The key won\'t go in. This keyhole is a fake.'); }
+      if (h?.part?.drop === item) { if (h.part.onDrop()) { bag.splice(i, 1); renderBag(); } }
       else if (h) { sfx.wood(); toast('That doesn\'t go there.'); }
     };
     slot.addEventListener('pointermove', move); slot.addEventListener('pointerup', up); slot.addEventListener('pointercancel', up);
@@ -497,13 +583,22 @@ document.querySelectorAll('.slot').forEach((slot) => {
 // ---------- hints ----------
 const HINTS = [
   ['The chest isn\'t as solid as it looks.', 'One of the strips on the front sits in a groove.', 'Slide the light wooden strip on the front to the right.'],
-  ['You uncovered something under the strip.', 'Small brass dials can be turned.', 'Tap the brass dial.'],
+  null, // stage 1 depends on the difficulty, see hintFor()
   ['Gears turned inside. Look around the chest.', 'Check the right-hand side of the chest.', 'Slide the right side panel toward the back.'],
   ['Something is resting on the velvet.', 'That key looks useful.', 'Drag the key off the screen to keep it.'],
-  ['Where does a key go?', 'The brass plate on the front has a keyhole.', 'Drag the key from your bag onto the keyhole.'],
+  null, // stage 4 depends on the difficulty
   ['Almost there.', 'A key needs to turn.', 'Tap the key.'],
 ];
 let hintsUsed = 0; const hintLevel = {};
+function hintFor(s) {
+  if (s === 1) return DIFF.code.length
+    ? ['You uncovered a numbered brass dial.', 'Clockmakers sign the underside of their work.', 'Turn the chest upside down: the plate underneath gives the number. Tap the dial until it points to it.']
+    : ['You uncovered something under the strip.', 'Small brass dials can be turned.', 'Tap the brass dial.'];
+  if (s === 4) return DIFF.realLockBehind
+    ? ['Two keyholes… only one is true.', 'Read the plate under the chest again.', 'Use the keyhole on the back of the chest.']
+    : ['Where does a key go?', 'The brass plate on the front has a keyhole.', 'Drag the key from your bag onto the keyhole.'];
+  return HINTS[s];
+}
 function stage() {
   if (keyInserted) return 5;
   if (bag.includes('key')) return 4;
@@ -513,8 +608,9 @@ function stage() {
   return 0;
 }
 $('#hintBtn').addEventListener('click', () => {
+  if (hintsUsed >= DIFF.hints) { $('#hintText').textContent = 'No hints left. Trust your hands.'; $('#hint').classList.remove('hidden'); return; }
   const s = stage(); const l = hintLevel[s] ?? 0;
-  $('#hintText').textContent = HINTS[s][Math.min(l, 2)];
+  $('#hintText').textContent = hintFor(s)[Math.min(l, 2)];
   hintLevel[s] = l + 1; hintsUsed++;
   $('#hint').classList.remove('hidden');
 });
@@ -523,34 +619,69 @@ $('#hintClose').addEventListener('click', () => $('#hint').classList.add('hidden
 // ---------- start / win ----------
 let t0 = 0, elapsed = 0;
 const fmt = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
-$('#startBtn').addEventListener('click', () => {
+const winVid = $('#winVid');
+function renderModes() {
+  document.querySelectorAll('.mode').forEach((b) => {
+    const best = store.get('best.' + b.dataset.mode);
+    b.querySelector('.best').textContent = best ? 'Best ' + fmt(best) : b.dataset.blurb;
+    b.classList.toggle('done', !!best);
+  });
+}
+function startGame(mode) {
+  MODE = mode; DIFF = DIFFS[mode];
   actx().resume?.();
+  // unlock the win video for sound on iOS: it must first be played inside a tap
+  winVid.src = DIFF.video; winVid.muted = false;
+  winVid.play().then(() => { winVid.pause(); winVid.currentTime = 0; }).catch(() => {});
   const el = document.documentElement;
   try { const r = (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el); r?.catch?.(() => {}); } catch (_) { /* iOS Safari */ }
+  build(models);
+  box.rotation.set(0.3, -0.6, 0);
+  $('#introVid').pause();
   $('#start').classList.add('hidden'); $('#hud').classList.remove('hidden'); $('#bag').classList.remove('hidden');
+  $('#level').textContent = `01 · ${DIFF.label}`;
+  $('#hintBtn').classList.toggle('hidden', DIFF.hints === 0);
   document.body.classList.add('playing');
   started = true; t0 = performance.now(); sfx.wood();
-  // settle the chest into a nice three-quarter view
   const q0 = box.quaternion.clone(), q1 = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.32, -0.5, 0));
   const st = { t: 0 }; const tw = animate(st, 't', 1, 1.1, null, easeInOut); tw.onStep = () => box.quaternion.slerpQuaternions(q0, q1, st.t);
-  setTimeout(() => toast('Open the chest.'), 900);
-});
-function showWin() {
-  $('#winStats').textContent = `Time ${fmt(elapsed)} · Hints ${hintsUsed}`;
-  $('#win').classList.remove('hidden');
+  setTimeout(() => toast(DIFF.realLockBehind ? 'Master mode. No hints. Nothing is what it seems.' : 'Open the chest.'), 900);
 }
-$('#againBtn').addEventListener('click', () => location.reload());
+document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => { if (models) startGame(b.dataset.mode); }));
+renderModes();
+function showWin() {
+  const wrap = $('#winVideo');
+  const finish = () => {
+    wrap.classList.add('hidden'); winVid.pause();
+    const prev = store.get('best.' + MODE); const record = !prev || elapsed < prev;
+    if (record) store.set('best.' + MODE, Math.round(elapsed));
+    $('#winTitle').textContent = MODE === 'master' ? 'MASTER' : 'SOLVED';
+    $('#winStats').textContent = `${DIFF.label} · ${fmt(elapsed)} · ${hintsUsed} hint${hintsUsed === 1 ? '' : 's'}` + (record ? ' · New record!' : '');
+    const next = MODE === 'apprentice' ? 'craftsman' : MODE === 'craftsman' ? 'master' : null;
+    $('#nextBtn').classList.toggle('hidden', !next);
+    if (next) $('#nextBtn').textContent = `Try ${DIFFS[next].label}`;
+    $('#nextBtn').dataset.next = next || '';
+    $('#win').classList.remove('hidden');
+  };
+  wrap.classList.remove('hidden');
+  winVid.currentTime = 0;
+  winVid.onended = finish; $('#skipVid').onclick = finish;
+  winVid.play().catch(() => { winVid.muted = true; winVid.play().catch(finish); });
+}
+$('#againBtn').addEventListener('click', () => { location.hash = ''; location.reload(); });
+$('#nextBtn').addEventListener('click', (e) => { store.set('autostart', e.target.dataset.next); location.reload(); });
 
 // ---------- load ----------
 const gltf = new GLTFLoader();
 const loadGLB = (url) => new Promise((res) => gltf.load(url, (g) => res(g), undefined, () => res(null)));
-const prog = $('#startBtn');
-prog.disabled = true; prog.textContent = 'Loading…';
+let models = null;
+$('#modes').classList.add('loading');
 Promise.all(['assets/models/chest_base.gltf.json', 'assets/models/chest_lid.gltf.json', 'assets/models/key.gltf.json'].map(loadGLB)).then(([b, l, k]) => {
-  build({ base: b.scene, lid: l?.scene || null, keyGltf: k });
-  box.rotation.set(0.3, -0.6, 0);
-  prog.disabled = false; prog.textContent = 'Start';
+  models = { base: b.scene, lid: l?.scene || null, keyGltf: k };
+  $('#modes').classList.remove('loading');
   window.__bb.ready = true;
+  const auto = store.get('autostart'); store.set('autostart', null);
+  if (auto && DIFFS[auto]) startGame(auto);
 });
 
 // ---------- loop ----------
@@ -582,4 +713,4 @@ addEventListener('resize', () => {
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('dblclick', (e) => e.preventDefault());
 // debug hook for automated checks
-window.__bb = { hitAt: (x, y) => { const h = hitAt(x, y); return h ? (h.part ? (h.part === keyhole ? "keyhole" : h.part.type) : h.object?.name || "mesh") : null; }, get strip() { return strip; }, get panel() { return panel; }, get key() { return key; }, get keyhole() { return keyhole; }, stage: () => stage(), get dialOn() { return dialOn; }, box, camera };
+window.__bb = { hitAt: (x, y) => { const h = hitAt(x, y); return h ? (h.part ? (h.part === keyhole ? "keyhole" : h.part.type) : h.object?.name || "mesh") : null; }, get strip() { return strip; }, get panel() { return panel; }, get key() { return key; }, get keyhole() { return keyhole; }, stage: () => stage(), start: (m) => startGame(m), stopSpin: () => { vel.x = vel.y = 0; }, get code() { return DIFF.code; }, get dials() { return dials.map((d) => d.pos); }, get dialObjs() { return dials.map((d) => d.obj); }, get dialOn() { return dialOn; }, box, camera };

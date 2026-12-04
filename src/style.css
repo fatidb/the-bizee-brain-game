@@ -55,3 +55,30 @@ button { font: inherit; cursor: pointer; }
 #ghost img { width: 72px; height: 72px; }
 #startBtn:disabled { opacity: .6; }
 .screen { background: radial-gradient(ellipse at 50% 40%, #1a100acc, #0d0907ee 75%); }
+/* start screen with the intro film behind */
+#start { padding: 0; overflow: hidden; }
+#introVid { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .55; }
+.startInner { position: relative; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 24px;
+  width: 100%; height: 100%; justify-content: flex-end; padding-bottom: calc(env(safe-area-inset-bottom) + 34px);
+  background: linear-gradient(#0d090700 20%, #0d0907dd 62%, #0d0907f5); }
+#modes { display: flex; flex-direction: column; gap: 10px; width: min(84vw, 340px); }
+.mode { display: flex; justify-content: space-between; align-items: center; padding: 14px 20px; border-radius: 14px;
+  border: 1px solid #e7c27a88; background: #1a120ccc; color: #f3e6cf; }
+.mode .name { font-weight: 700; letter-spacing: 2px; text-transform: uppercase; font-size: 15px; color: #e7c27a; }
+.mode .best { font-size: 12px; opacity: .7; }
+.mode[data-mode="apprentice"] { background: linear-gradient(#c9a04a, #8a6626); }
+.mode[data-mode="apprentice"] .name, .mode[data-mode="apprentice"] .best { color: #1a1008; opacity: 1; }
+.mode.done .best::before { content: "★ "; color: #ffd36b; }
+#modes.loading .mode { opacity: .35; pointer-events: none; }
+.loadingNote { display: none; font-size: 13px; opacity: .7; letter-spacing: 1px; }
+#modes.loading + .loadingNote { display: block; }
+.how { margin: 0; line-height: 1.75; font-size: 14px; }
+/* win film */
+#winVideo { position: fixed; inset: 0; background: #000; z-index: 20; animation: fadeIn .9s ease; }
+#winVideo video { width: 100%; height: 100%; object-fit: cover; }
+#skipVid { position: absolute; right: 16px; top: calc(env(safe-area-inset-top) + 12px); padding: 8px 16px; border-radius: 999px;
+  border: 1px solid #ffffff55; background: #0008; color: #fff; font-size: 13px; letter-spacing: 1px; }
+#win { z-index: 21; }
+#nextBtn { padding: 13px 40px; border-radius: 999px; border: 1px solid #e7c27a; background: linear-gradient(#c9a04a, #8a6626);
+  color: #1a1008; font-weight: 700; letter-spacing: 2px; text-transform: uppercase; font-size: 15px; }
+button.ghost { background: transparent !important; color: #e7c27a !important; }

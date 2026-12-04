@@ -36,21 +36,35 @@
 <div id="ghost"></div>
 
 <div id="start" class="screen">
-  <div class="brand">BIZEE<br>BRAIN</div>
-  <div class="sub">Puzzle 01 — The Clockmaker's Chest</div>
-  <ul class="how">
-    <li><b>Two fingers</b> turn the chest · pinch to zoom</li>
-    <li><b>One finger</b> slides a part along its groove</li>
-    <li><b>Tap</b> to press, turn or switch</li>
-    <li><b>Drag an object off the screen</b> to keep it</li>
-  </ul>
-  <button id="startBtn">Start</button>
+  <video id="introVid" src="assets/video/intro.mp4" poster="assets/video/intro_poster.jpg" autoplay muted loop playsinline preload="auto"></video>
+  <div class="startInner">
+    <div class="brand">BIZEE<br>BRAIN</div>
+    <div class="sub">Puzzle 01 — The Clockmaker's Chest</div>
+    <ul class="how">
+      <li><b>Two fingers</b> turn the chest · pinch to zoom</li>
+      <li><b>One finger</b> slides a part along its groove</li>
+      <li><b>Tap</b> to press, turn or switch</li>
+      <li><b>Drag an object off the screen</b> to keep it</li>
+    </ul>
+    <div id="modes">
+      <button class="mode" data-mode="apprentice" data-blurb="Unlimited hints"><span class="name">Apprentice</span><span class="best"></span></button>
+      <button class="mode" data-mode="craftsman" data-blurb="A code · 3 hints"><span class="name">Craftsman</span><span class="best"></span></button>
+      <button class="mode" data-mode="master" data-blurb="3 dials · no hints · a trap"><span class="name">Master</span><span class="best"></span></button>
+    </div>
+    <div class="loadingNote">Loading the workshop…</div>
+  </div>
+</div>
+
+<div id="winVideo" class="hidden">
+  <video id="winVid" playsinline preload="auto"></video>
+  <button id="skipVid">Skip</button>
 </div>
 
 <div id="win" class="screen hidden">
-  <div class="brand small">SOLVED</div>
+  <div id="winTitle" class="brand small">SOLVED</div>
   <div id="winStats" class="sub"></div>
-  <button id="againBtn">Play again</button>
+  <button id="nextBtn" class="hidden"></button>
+  <button id="againBtn" class="ghost">Main menu</button>
 </div>
 
 <script type="module" src="src/main.js"></script>
