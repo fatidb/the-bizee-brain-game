@@ -14,12 +14,14 @@ const VIEWS = { front: [0.3, -0.3], right: [0.3, -1.25], left: [0.3, 1.25], back
   const errs = []; p.on('pageerror', (e) => errs.push('PAGEERR ' + e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/GL Driver/.test(m.text())) errs.push(m.text()); });
   await p.goto(URL, { waitUntil: 'networkidle' }); await p.waitForFunction(() => window.__bb && __bb.ready, null, { timeout: 90000 });
   await p.click(`.mode[data-mode=${MODE}]`); await p.waitForTimeout(800);
-  const view = async (f) => { await p.evaluate(([x, y]) => __bb.setView(x, y), VIEWS[f]); await p.waitForTimeout(700); };
+  const sx = await p.evaluate(() => __bb.LAYOUT.sx); console.log('layout', await p.evaluate(() => JSON.stringify(__bb.LAYOUT)));
+  const side = (f) => (f === 'comp' ? (sx > 0 ? 'right' : 'left') : f === 'train' ? (sx > 0 ? 'left' : 'right') : f);
+  const view = async (f) => { f = side(f); await p.evaluate(([x, y]) => __bb.setView(x, y), VIEWS[f]); await p.waitForTimeout(700); };
   // screen position of an object (expression evaluated in the page), and of the end of a slide
   const at = (expr) => p.evaluate((expr) => { const o = eval(expr); const V = __bb.box.position.constructor; const v = o.getWorldPosition(new V()).project(__bb.camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; }, expr);
   // a point on a ring's band, across from its gap
   const ringAt = (r) => p.evaluate((r) => { const R = __bb.rings[r]; const V = __bb.box.position.constructor; const rm = [0.16, 0.24, 0.32][r]; const v = R.m.localToWorld(new V(-rm, 0.028, 0)).project(__bb.camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; }, r);
-  const slideVec = (expr) => p.evaluate((expr) => { const s = eval(expr); const V = __bb.box.position.constructor; const sc = (w) => { const v = w.project(__bb.camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; }; const a = sc(__bb.box.localToWorld(s.base.clone().addScaledVector(s.axis, s.value))); const e = sc(__bb.box.localToWorld(s.base.clone().addScaledVector(s.axis, s.max))); return { x: e.x - a.x, y: e.y - a.y }; }, expr);
+  const slideVec = (expr) => p.evaluate((expr) => { const s = eval(expr); const par = s.obj.parent; const sc = (w) => { const v = w.project(__bb.camera); return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; }; const a = sc(par.localToWorld(s.base.clone().addScaledVector(s.axis, s.value))); const e = sc(par.localToWorld(s.base.clone().addScaledVector(s.axis, s.max))); return { x: e.x - a.x, y: e.y - a.y }; }, expr);
   const drag = async (a, dx, dy, n = 16) => { await p.mouse.move(a.x, a.y); await p.mouse.down(); for (let i = 1; i <= n; i++) await p.mouse.move(a.x + dx * i / n, a.y + dy * i / n); await p.mouse.up(); await p.waitForTimeout(450); };
   const tap = async (a) => { await p.mouse.click(a.x, a.y); await p.waitForTimeout(450); };
   const done = (id) => p.evaluate((id) => __bb.done(id), id);
@@ -38,13 +40,15 @@ const VIEWS = { front: [0.3, -0.3], right: [0.3, -1.25], left: [0.3, 1.25], back
     cover: ['bottom', () => slide('__bb.P.cover')],
     dial: ['front', () => tapUntil('dial', '__bb.dialObjs[0]')],
     dial0: ['front', () => tapUntil('dial0', '__bb.dialObjs[0]')], dial1: ['front', () => tapUntil('dial1', '__bb.dialObjs[1]')], dial2: ['front', () => tapUntil('dial2', '__bb.dialObjs[2]')],
-    panelR: ['right', () => slide('__bb.panel')],
-    gearA: ['right', () => pick('__bb.P.gearA')],
-    latch: ['left', () => tapUntil('latch', '__bb.P.latch.obj', 2)],
-    panelL: ['left', () => slide('__bb.P.panelL')],
-    peg1: ['left', () => drop('gear', '__bb.P.peg1.obj')], peg2: ['left', () => drop('gear', '__bb.P.peg2.obj')],
+    panelR: ['comp', () => slide('__bb.panel')],
+    gearA: ['comp', () => pick('__bb.P.gearA')],
+    latch: ['train', () => tapUntil('latch', '__bb.P.latch.obj', 2)],
+    panelL: ['train', () => slide('__bb.P.panelL')],
+    peg1: ['train', () => drop('gear', '__bb.P.peg1.obj')], peg2: ['train', () => drop('gear', '__bb.P.peg2.obj')],
+    flip: ['train', async () => { await p.evaluate(() => __bb.setView(Math.PI + 0.25, 0)); await p.waitForTimeout(900); }],
+    star0: ['back', () => tapUntil('star0', '__bb.stars[__bb.diff.stars[0]].obj', 1)], star1: ['back', () => tapUntil('star1', '__bb.stars[__bb.diff.stars[1]].obj', 1)], star2: ['back', () => tapUntil('star2', '__bb.stars[__bb.diff.stars[2]].obj', 1)], star3: ['back', () => tapUntil('star3', '__bb.stars[__bb.diff.stars[3]].obj', 1)],
     lever0: ['back', () => tapUntil('lever0', '__bb.levers[0].obj', 2)], lever1: ['back', () => tapUntil('lever1', '__bb.levers[1].obj', 2)], lever2: ['back', () => tapUntil('lever2', '__bb.levers[2].obj', 2)],
-    crank: ['left', async () => { await tap(await at('__bb.P.crank.obj')); await p.waitForTimeout(2600); }],
+    crank: ['train', async () => { await tap(await at('__bb.P.crank.obj')); await p.waitForTimeout(2600); }],
     backCover: ['back', () => slide('__bb.P.backCover')],
     drawer: ['front', () => slide('__bb.P.drawer')],
     gearB: ['front', () => pick('__bb.P.gearB')],
