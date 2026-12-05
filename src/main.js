@@ -176,16 +176,21 @@ function renderBag() {
 }
 
 // ---------- difficulty ----------
-const r4 = () => 2 + Math.floor(Math.random() * 3); // 2..4 (the dials start on 1)
+// every game draws its layout and codes from one seed: ?seed=123 in the address replays the same chest
+const SEED = (() => { const q = +new URLSearchParams(location.search).get('seed'); return Number.isFinite(q) && q > 0 ? q >>> 0 : (Math.random() * 2 ** 32) >>> 0; })();
+const rnd = ((a) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; })(SEED); // mulberry32
+const coin = () => (rnd() < 0.5 ? 1 : -1);
+const r4 = () => 2 + Math.floor(rnd() * 3); // 2..4 (the dials start on 1)
 // tier 0: strip, dial, two panels, a gear train, a drawer, the key.
 // tier 1 adds the hidden code plate and three levers that hold the gears.
 // tier 2 adds three dials, a second missing gear, a covered lever bank, the lid medallion and the true lock behind.
-function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-// every game is laid out differently: the gear compartment and the gear train swap sides, the drawer moves
-const LAYOUT = { sx: Math.random() < 0.5 ? 1 : -1, dx: Math.random() < 0.5 ? 1 : -1 };
-const pattern = () => [0, 1, 2].map(() => (Math.random() < 0.5 ? 1 : 0));
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+// every game is laid out differently: the gear compartment and the gear train swap sides, the drawer moves,
+// the strip and its dials sit left or right, every cover and shutter slides one way or the other, the stars are mirrored
+const LAYOUT = { sx: coin(), dx: coin(), fx: coin(), cz: coin(), bx: coin(), hx: coin(), st: coin() };
+const pattern = () => { let p; do p = [0, 1, 2].map(() => (rnd() < 0.5 ? 1 : 0)); while (p.every((u) => u === p[0])); return p; }; // never all the same way
 const DIFFS = {
-  apprentice: { tier: 0, dials: 1, code: [], latch: true, levers: null, stars: null, realLockBehind: false, hints: Infinity, video: 'assets/video/win.mp4' },
+  apprentice: { tier: 0, dials: 1, code: [r4()], latch: true, levers: null, stars: null, realLockBehind: false, hints: Infinity, video: 'assets/video/win.mp4' },
   craftsman: { tier: 1, dials: 1, code: [r4()], latch: false, levers: null, stars: shuffle([0, 1, 2, 3]), realLockBehind: false, hints: 5, video: 'assets/video/win.mp4' },
   master: { tier: 2, dials: 3, code: [r4(), r4(), r4()], latch: false, levers: pattern(), stars: null, realLockBehind: true, hints: 0, video: 'assets/video/win_master.mp4' },
 };
@@ -319,19 +324,20 @@ function build({ keyGltf }) {
 
   // ----- FRONT: a sliding strip over the dials, the lock, a drawer -----
   const z0 = zMax;
-  const sy = -0.12, sw = 1.1, sh = 0.2, sx0 = -0.62;
+  const sy = -0.12, sw = 1.1, sh = 0.2, sx0 = -0.62 * LAYOUT.fx;
   for (const s of [-1, 1]) mk(B(2.7, 0.035, 0.05), M.amber, 0, sy + s * (sh / 2 + 0.02), z0 + 0.025, box);
   const groove = mk(new THREE.PlaneGeometry(2.66, sh + 0.006), M.burn, 0, sy, z0 + 0.001, box); groove.castShadow = false;
   const stripObj = mk(B(sw, sh, 0.035), M.teal, sx0, sy, z0 + 0.034, box);
   for (const s of [-1, 1]) mk(B(0.018, sh * 0.62, 0.004), M.burn, s * (sw / 2 - 0.1), 0, 0.018, stripObj).castShadow = false;
-  strip = slidePart(stripObj, new V3(1, 0, 0), 1.25, { openMsg: 'dial.found', onTap() { wiggle(this); toast(t('strip.loose')); } });
+  strip = slidePart(stripObj, new V3(LAYOUT.fx, 0, 0), 1.25, { openMsg: 'dial.found', onTap() { wiggle(this); toast(t('strip.loose')); } });
 
   const dialFace = canvasMat(256, 256, (x) => {
     x.fillStyle = BIRCH_BG; x.fillRect(0, 0, 256, 256); x.fillStyle = BURN; x.strokeStyle = BURN;
     drawSymbol(x, 1, 128, 34, 22); drawSymbol(x, 2, 222, 128, 24); drawSymbol(x, 3, 128, 222, 24); drawSymbol(x, 4, 34, 128, 22);
     x.lineWidth = 5; x.strokeRect(6, 6, 244, 244);
   });
-  const dialX = sx0 - sw / 2 + 0.2;
+  // the dials sit under the strip, numbered left to right whichever end the strip covers
+  const dialX = LAYOUT.fx > 0 ? sx0 - sw / 2 + 0.2 : sx0 + sw / 2 - 0.2 - (DIFF.dials - 1) * 0.25;
   for (let i = 0; i < DIFF.dials; i++) {
     const dial = new THREE.Group(); dial.position.set(dialX + i * 0.25, sy, z0 + 0.003); box.add(dial);
     mk(B(0.2, 0.2, 0.004), [M.edge, M.edge, M.edge, M.edge, dialFace, M.edge], 0, 0, 0, dial);
@@ -349,12 +355,21 @@ function build({ keyGltf }) {
         animate(knob.rotation, 'z', -(d.pos - 1) * Math.PI / 2, 0.18);
         sfx.tick(); sfx.wood();
         const was = dialOn;
-        dialOn = DIFF.code.length ? dials.every((q, j) => q.pos === DIFF.code[j]) : dials[0].pos !== 1;
+        dialOn = dials.every((q, j) => q.pos === DIFF.code[j]);
         if (dialOn) F.got.add('dialSet');
         if (dialOn && !was) setTimeout(() => { sfx.gears(); toast(t('gears')); }, 250);
         else if (!dialOn && was) setTimeout(() => sfx.thunk(), 200);
       },
     });
+  }
+
+  if (DIFF.tier === 0) {
+    // Apprentice: the symbol to set is burnt into the groove beside the dial, hidden by the strip too
+    const tag = mk(new THREE.PlaneGeometry(0.16, 0.16), canvasMat(128, 128, (x) => {
+      x.fillStyle = BIRCH_BG; x.fillRect(0, 0, 128, 128); x.fillStyle = BURN; x.strokeStyle = BURN; x.lineWidth = 5; x.strokeRect(5, 5, 118, 118);
+      drawSymbol(x, DIFF.code[0], 64, 64, 36);
+    }), dialX + 0.27 * LAYOUT.fx, sy, z0 + 0.002, box);
+    tag.castShadow = false;
   }
 
   // the drawer, low on the front, opened by the gear train (or by the levers in Master)
@@ -536,9 +551,9 @@ function build({ keyGltf }) {
   }
   if (tier === 2) {
     const cv = mk(B(1.0, 0.42, 0.03), M.amber, 0, ly, zMin - 0.075, box);
-    mk(B(0.03, 0.2, 0.006), M.burn, -0.45, 0, -0.016, cv).castShadow = false;
-    for (const s of [-1, 1]) mk(B(1.95, 0.04, 0.1), M.amber, 0.45, ly + s * 0.215, zMin - 0.05, box); // rails on the wall, over the cover's edges
-    P.backCover = slidePart(cv, new V3(1, 0, 0), 0.95, {
+    mk(B(0.03, 0.2, 0.006), M.burn, -0.45 * LAYOUT.bx, 0, -0.016, cv).castShadow = false;
+    for (const s of [-1, 1]) mk(B(1.95, 0.04, 0.1), M.amber, 0.45 * LAYOUT.bx, ly + s * 0.215, zMin - 0.05, box); // rails on the wall, over the cover's edges
+    P.backCover = slidePart(cv, new V3(LAYOUT.bx, 0, 0), 0.95, {
       openMsg: 'levers.found', lock: () => !F.trainA, lockMax: 0.02,
       onTap() { wiggle(this); toast(t(this.lock() ? 'cover.stuck' : 'panel.moves')); },
     });
@@ -579,10 +594,10 @@ function build({ keyGltf }) {
   keyhole = front;
   if (DIFF.realLockBehind) {
     keyhole = makeLock(new V3(0, ky, zMin), true, true);
-    for (const s of [-1, 1]) mk(B(1.0, 0.03, 0.045), M.amber, -0.25, ky + s * 0.19, zMin - 0.0225, box);
+    for (const s of [-1, 1]) mk(B(1.0, 0.03, 0.045), M.amber, -0.25 * LAYOUT.hx, ky + s * 0.19, zMin - 0.0225, box);
     const sh2 = mk(B(0.36, 0.36, 0.016), M.teal, 0, ky, zMin - 0.032, box);
     mk(new THREE.TorusGeometry(0.07, 0.01, 8, 24), M.burn, 0, 0, -0.009, sh2);
-    P.shutter = slidePart(sh2, new V3(-1, 0, 0), 0.42, { onTap() { wiggle(this); } });
+    P.shutter = slidePart(sh2, new V3(-LAYOUT.hx, 0, 0), 0.42, { onTap() { wiggle(this); } });
   }
 
   // ----- BOTTOM: the engraved code plate, behind a sliding cover from Craftsman up -----
@@ -590,16 +605,16 @@ function build({ keyGltf }) {
     x.fillStyle = BIRCH_BG; x.fillRect(0, 0, 512, 300);
     x.strokeStyle = BURN; x.fillStyle = BURN; x.lineWidth = 5; x.strokeRect(14, 14, 484, 272); x.lineWidth = 2; x.strokeRect(24, 24, 464, 252);
     x.textAlign = 'center'; x.font = 'italic 30px Georgia, serif'; x.fillText(DIFF.plateTitle, 256, 70);
-    const code = DIFF.code.length ? DIFF.code : [2];
+    const code = DIFF.code;
     code.forEach((n, i) => drawSymbol(x, n, 256 + (i - (code.length - 1) / 2) * 110, 160, 40));
     x.font = 'italic 26px Georgia, serif'; x.fillText(DIFF.plateNote, 256, 248);
   }), 0, yMin - 0.003, 0, box);
   plate.rotation.x = Math.PI / 2;
   if (tier >= 1) {
     const cov = mk(B(1.62, 0.02, 0.98), M.teal, 0, yMin - 0.0115, 0, box);
-    for (const s of [-1, 1]) mk(B(0.03, 0.025, 2.0), M.amber, s * 0.825, yMin - 0.0125, 0.35, box); // guides
-    mk(B(0.3, 0.006, 0.03), M.burn, 0, -0.011, 0.4, cov).castShadow = false;
-    P.cover = slidePart(cov, new V3(0, 0, 1), 1.0, { openMsg: 'cover.open', onTap() { wiggle(this); } });
+    for (const s of [-1, 1]) mk(B(0.03, 0.025, 2.0), M.amber, s * 0.825, yMin - 0.0125, 0.35 * LAYOUT.cz, box); // guides
+    mk(B(0.3, 0.006, 0.03), M.burn, 0, -0.011, 0.4 * LAYOUT.cz, cov).castShadow = false;
+    P.cover = slidePart(cov, new V3(0, 0, LAYOUT.cz), 1.0, { openMsg: 'cover.open', onTap() { wiggle(this); } });
   }
 
   // ----- LID: engraved top; in Master a ring maze hides the key -----
@@ -623,7 +638,7 @@ function build({ keyGltf }) {
     const TARGET = 6;
     [[0.12, 0.2], [0.2, 0.28], [0.28, 0.36]].forEach(([r0, r1], i) => {
       const m = mk(cRing(r0 + 0.004, r1 - 0.004, 0.55), [M.amber, M.birch, M.amber][i], 0, 0, 0, ringG);
-      const R = { k: (TARGET - (1 + Math.floor(Math.random() * 3)) + 8) % 8, m };
+      const R = { k: (TARGET - (1 + Math.floor(rnd() * 4)) + 8) % 8, m };
       m.rotation.y = R.k * Math.PI / 4; rings.push(R);
       part(m, {
         type: 'tap',
@@ -660,7 +675,7 @@ function build({ keyGltf }) {
 }
 let checkRings = () => {};
 let pinObj = null; const starParts = [];
-const STARS = [[-0.75, 0.25], [0.6, 0.38], [0.2, -0.28], [-0.4, -0.45]]; // star buttons on the back (box x, y)
+const STARS = [[-0.75, 0.25], [0.6, 0.38], [0.2, -0.28], [-0.4, -0.45]].map(([x, y]) => [x * LAYOUT.st, y]); // star buttons on the back (box x, y)
 function popStars() { starParts.forEach((S) => { S.out = true; animate(S.st.position, 'z', 0.03, 0.25); }); sfx.wood(); }
 
 function openLid() {
@@ -891,7 +906,7 @@ const steps = () => STEPS[MODE];
 function stage() { return steps().find((id) => !DONE[id]()) || 'turn'; }
 function stepsDone() { return steps().filter((id) => DONE[id]()).length; }
 function hintFor(id) {
-  if (id === 'dial' && DIFF.code.length) return t('h.dial.code');
+  if (id === 'dial' && DIFF.tier > 0) return t('h.dial.code');
   if (/^lever/.test(id)) return t('h.levers');
   if (/^star/.test(id)) return t('h.stars');
   return t('h.' + id);
@@ -1080,4 +1095,4 @@ addEventListener('resize', () => {
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('dblclick', (e) => e.preventDefault());
 // debug hook for automated checks
-window.__bb = { hitsAt: (x, y) => { ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); return ray.intersectObject(box, true).slice(0, 6).map((h) => { const n = []; let o = h.object; while (o && o !== box) { n.push(o.name || o.type); o = o.parent; } return [n.join('<'), +h.distance.toFixed(3), !!h.object.userData.part]; }); }, hitAt: (x, y) => { const h = hitAt(x, y); return h ? (h.part ? (h.part === keyhole ? "keyhole" : h.part.type) : h.object?.name || "mesh") : null; }, get strip() { return strip; }, get panel() { return panel; }, get key() { return key; }, get keyhole() { return keyhole; }, stage: () => stage(), start: (m) => startGame(m), stopSpin: () => { vel.set(0, 0, 0); }, view, goView, viewTap, setView: (x, y) => { box.rotation.set(x, y, 0); goView(box.quaternion); }, get code() { return DIFF.code; }, get dials() { return dials.map((d) => d.pos); }, get dialObjs() { return dials.map((d) => d.obj); }, get dialOn() { return dialOn; }, box, camera, P, F, get levers() { return levers; }, get rings() { return rings; }, steps: () => steps(), done: (id) => DONE[id](), stepsDone: () => stepsDone(), get mode() { return MODE; }, LAYOUT, get stars() { return starParts; }, get diff() { return DIFF; } };
+window.__bb = { hitsAt: (x, y) => { ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); return ray.intersectObject(box, true).slice(0, 6).map((h) => { const n = []; let o = h.object; while (o && o !== box) { n.push(o.name || o.type); o = o.parent; } return [n.join('<'), +h.distance.toFixed(3), !!h.object.userData.part]; }); }, hitAt: (x, y) => { const h = hitAt(x, y); return h ? (h.part ? (h.part === keyhole ? "keyhole" : h.part.type) : h.object?.name || "mesh") : null; }, get strip() { return strip; }, get panel() { return panel; }, get key() { return key; }, get keyhole() { return keyhole; }, stage: () => stage(), start: (m) => startGame(m), stopSpin: () => { vel.set(0, 0, 0); }, view, goView, viewTap, setView: (x, y) => { box.rotation.set(x, y, 0); goView(box.quaternion); }, get code() { return DIFF.code; }, get dials() { return dials.map((d) => d.pos); }, get dialObjs() { return dials.map((d) => d.obj); }, get dialOn() { return dialOn; }, box, camera, P, F, get levers() { return levers; }, get rings() { return rings; }, steps: () => steps(), done: (id) => DONE[id](), stepsDone: () => stepsDone(), get mode() { return MODE; }, LAYOUT, SEED, get stars() { return starParts; }, get diff() { return DIFF; } };

@@ -1,11 +1,11 @@
 # To do
 
 ## Now
-- [ ] **Every game is different**: random layout each game (which side holds the gear compartment and which the gear train, which side the drawer is on), random codes, lever patterns, ring offsets, star order.
-- [ ] **Each mode is its own chest, not the same steps plus extras**:
+- [x] **Every game is different**: random layout each game (gear compartment and gear train sides, drawer side, strip and dials side, which way each cover and shutter slides, mirrored stars), random codes (Apprentice too), lever patterns, ring offsets, star order. `?seed=N` replays one chest.
+- [x] **Each mode is its own chest, not the same steps plus extras**:
   - Apprentice (12): strip, dial, right panel, gear, latch, left panel, gear on peg, crank, drawer, key, lock, turn.
   - Craftsman (17): hidden code plate, symbol dial, **gravity pin** (turn the chest upside down to free a panel), gear train, **star buttons** pressed in the order shown on a card hidden inside, drawer, key.
-  - Master (25): three dials, gravity pin, two missing gears, lever bank behind a cover, ring maze on the lid, shutter over the true lock, fake front lock.
+  - Master (24): three dials, gravity pin, two missing gears, lever bank behind a cover, ring maze on the lid, shutter over the true lock, fake front lock.
 
 ## Next chests (ideas from laser-cut puzzle boxes; our own designs, no copies)
 - [ ] **Marble maze box**: tilt and turn the chest so a steel ball rolls through an inner maze seen through a window; the ball drops onto a trigger.
