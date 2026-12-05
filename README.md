@@ -10,7 +10,7 @@ Realistic 3D mechanical puzzle boxes for the phone (Three.js, no build step).
 - **Drag a loose object off the screen**: store it in the bag, then drag it from the bag onto the box
 
 ## Puzzles
-1. The Clockmaker's Chest (3D assets made with Higgsfield: GPT Image 2.6 → Meshy v7 GLB)
+1. The Clockmaker's Chest: a laser-cut plywood puzzle box built in code. Engravings, wood and backdrop made with Higgsfield (GPT Image 2.6); key model via Meshy. Apprentice 12 steps, Craftsman 16, Master 24.
 
 ## Difficulty
 - **Apprentice**: one dial, unlimited hints.
@@ -42,8 +42,7 @@ Three.js r170 is vendored in `vendor/three` (MIT).
 
 ## Tests
 Serve the folder on port 8099 (`python3 -m http.server 8099`), then run with Node and Playwright:
-- `node tests/apprentice.test.js`: full Apprentice playthrough
-- `node tests/master.test.js`: Master mode, fake front lock, real back lock
+- `MODE=apprentice|craftsman|master node tests/playthrough.test.js`: solves a whole mode with real touches, step by step
 - `node tests/mobile-start.test.js`: emulated iPhone on a plain-http address, the menu starts a game
 - `node tests/view.test.js`: free rotation and the triple-tap face / start view
 - `BB_URL=<gated address> BB_CODE=<code> node tests/gate.test.js`: the access gate

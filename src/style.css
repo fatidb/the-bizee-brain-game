@@ -8,6 +8,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0907; col
 #hud { position: fixed; top: 0; left: 0; right: 0; padding: calc(env(safe-area-inset-top) + 10px) 16px 0;
   display: flex; align-items: center; justify-content: space-between; pointer-events: none; }
 #timer { font-variant-numeric: tabular-nums; font-size: 18px; letter-spacing: 1px; opacity: .85; }
+#mid { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+#prog { display: flex; align-items: center; gap: 8px; font-size: 12px; font-variant-numeric: tabular-nums; color: #e7c27a; }
+#prog .pbar { width: 90px; height: 5px; border-radius: 3px; background: #ffffff22; overflow: hidden; }
+#prog .pbar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #3f8a92, #e7c27a); transition: width .4s; }
+#prog.bump { animation: bump .5s; }
+@keyframes bump { 40% { transform: scale(1.18); } }
 #level { font-size: 12px; letter-spacing: 2px; text-transform: uppercase; opacity: .55; }
 #hintBtn { pointer-events: auto; width: 40px; height: 40px; border-radius: 50%; border: 1px solid #c9a04a88;
   background: #1a120cbb; color: #e7c27a; font-size: 18px; font-weight: 600; }

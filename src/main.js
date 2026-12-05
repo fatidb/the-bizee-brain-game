@@ -1,5 +1,5 @@
 // Bizzee Brain — Puzzle 01: The Clockmaker's Chest
-// Real 3D assets (Higgsfield → Meshy GLB) + code-built mechanisms placed on the model's real surface.
+// A laser-cut plywood puzzle box built in code (engravings and wood made with Higgsfield), and a brass key model.
 // Controls: 2 fingers rotate/pinch, 1 finger slides a part on its groove, tap = binary action,
 // drag a loose object off the screen to store it in the bag.
 import * as THREE from '../vendor/three/three.module.min.js';
@@ -22,7 +22,7 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.setClearColor(0x000000, 0);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
+renderer.toneMappingExposure = 0.82;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 $('#stage').appendChild(renderer.domElement);
@@ -35,7 +35,7 @@ scene.environmentIntensity = 0.55;
 
 const camera = new THREE.PerspectiveCamera(32, innerWidth / innerHeight, 0.1, 100);
 let zoom = 1;
-const LOOK = new V3(0, 0.55, 0);
+const LOOK = new V3(0, 0.05, 0);
 function fitCamera() {
   const t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   const need = 4.3;
@@ -47,8 +47,8 @@ function fitCamera() {
 fitCamera();
 
 // lights matched to the backdrop: warm brass lamp upper-left, cool shelf rim, soft fill
-scene.add(new THREE.HemisphereLight(0xffe2c0, 0x2a0a08, 0.55));
-const lamp = new THREE.SpotLight(0xffd6a0, 330, 40, 0.5, 0.65, 1.7);
+scene.add(new THREE.HemisphereLight(0xd8e6ff, 0x1a120c, 0.32));
+const lamp = new THREE.SpotLight(0xffd29a, 250, 40, 0.5, 0.65, 1.7);
 lamp.position.set(-4.5, 7.5, 4);
 lamp.castShadow = true;
 lamp.shadow.mapSize.set(2048, 2048);
@@ -80,34 +80,42 @@ const dust = (() => {
 })();
 
 // ---------- materials ----------
-const texLoader = new THREE.TextureLoader();
+// laser-cut birch plywood: pale faces with burnt line engravings, dark burnt cut edges
+const manager = new THREE.LoadingManager();
+const texLoader = new THREE.TextureLoader(manager);
 function woodMap(url, rep = 1) {
   const t = texLoader.load(url); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep, rep); t.anisotropy = 8; return t;
 }
+const birchMap = woodMap('assets/wood/birch.jpg', 1);
+const wood = (opts) => new THREE.MeshStandardMaterial({ map: birchMap, roughness: 0.72, metalness: 0, ...opts });
+const faceMat = (name) => new THREE.MeshStandardMaterial({ map: woodMap('assets/wood/' + name + '.jpg'), roughness: 0.72 });
 const M = {
-  maple: new THREE.MeshPhysicalMaterial({ map: woodMap('assets/maple.jpg', 0.6), roughness: 0.42, clearcoat: 0.6, clearcoatRoughness: 0.25 }),
-  walnut: new THREE.MeshPhysicalMaterial({ map: woodMap('assets/walnut.jpg', 0.8), roughness: 0.45, clearcoat: 0.5, clearcoatRoughness: 0.3 }),
-  brass: new THREE.MeshStandardMaterial({ color: 0xc89b45, metalness: 1, roughness: 0.34 }),
+  birch: wood(),
+  amber: wood({ color: 0xe0a868 }), // a warmer stained ply for moving parts
+  teal: wood({ color: 0x3f8a92 }), // a stained accent, like a dyed veneer
+  edge: wood({ color: 0x6e4122, roughness: 0.9 }), // laser-burnt cut edges
+  burn: new THREE.MeshStandardMaterial({ color: 0x3b2110, roughness: 0.95 }),
+  front: faceMat('front'), back: faceMat('back'), side: faceMat('side'), top: faceMat('top'),
+  brass: new THREE.MeshStandardMaterial({ color: 0xd2a451, metalness: 1, roughness: 0.3 }),
   brassDark: new THREE.MeshStandardMaterial({ color: 0x7a5a24, metalness: 1, roughness: 0.45 }),
-  hole: new THREE.MeshStandardMaterial({ color: 0x050302, roughness: 1 }),
-  velvet: new THREE.MeshStandardMaterial({ color: 0x0c3a24, roughness: 1 }),
+  hole: new THREE.MeshStandardMaterial({ color: 0x120a05, roughness: 1 }),
+  velvet: new THREE.MeshStandardMaterial({ color: 0x0f3d44, roughness: 1 }),
 };
 const proxyMat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, colorWrite: false });
 const B = (w, h, d) => new THREE.BoxGeometry(w, h, d);
 function mk(geo, mat, x, y, z, parent) {
   const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; parent.add(m); return m;
 }
-function hitProxy(w, h, d, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(B(w, h, d), proxyMat); m.position.set(x, y, z); return m; }
-function prepModel(root) {
-  root.traverse((o) => {
-    if (o.isMesh) {
-      o.castShadow = o.receiveShadow = true;
-      if (o.material.map) o.material.map.anisotropy = 8;
-      o.material.envMapIntensity = 1.0;
-    }
-  });
-  return root;
+// a plywood board: burnt edges, a face material on the side that points out
+function board(w, h, d, out, face, x, y, z, parent) {
+  const mats = [M.edge, M.edge, M.edge, M.edge, M.edge, M.edge];
+  const idx = { '+x': 0, '-x': 1, '+y': 2, '-y': 3, '+z': 4, '-z': 5 };
+  const thin = w < h && w < d ? 'x' : h < d ? 'y' : 'z';
+  mats[idx['+' + thin]] = mats[idx['-' + thin]] = M.birch;
+  if (out) mats[idx[out]] = face || M.birch;
+  return mk(B(w, h, d), mats, x, y, z, parent);
 }
+function hitProxy(w, h, d, x = 0, y = 0, z = 0) { const m = new THREE.Mesh(B(w, h, d), proxyMat); m.position.set(x, y, z); return m; }
 // normalise a GLB: centre it and scale so that its size along `axis` equals `len`
 function normalise(root, axis, len) {
   const bb = new THREE.Box3().setFromObject(root); const size = bb.getSize(new V3()); const c = bb.getCenter(new V3());
@@ -158,7 +166,10 @@ function toast(msg) {
   const el = $('#toast'); el.textContent = msg; el.classList.add('on');
   clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 2400);
 }
-const ICONS = { key: '<img src="assets/key_icon.png" alt="">' };
+const ICONS = {
+  key: '<img src="assets/key_icon.png" alt="">',
+  gear: '<svg viewBox="0 0 64 64" width="44" height="44"><g fill="#e0a868" stroke="#6e4122" stroke-width="2"><path d="M32 6l5 7 8-3 2 8 8 2-3 8 7 5-7 5 3 8-8 2-2 8-8-3-5 7-5-7-8 3-2-8-8-2 3-8-7-5 7-5-3-8 8-2 2-8 8 3z"/><circle cx="32" cy="32" r="7" fill="#2b1a0e"/></g></svg>',
+};
 const bag = [];
 function renderBag() {
   document.querySelectorAll('.slot').forEach((s, i) => { s.innerHTML = bag[i] ? ICONS[bag[i]] : ''; s.classList.toggle('full', !!bag[i]); });
@@ -166,10 +177,20 @@ function renderBag() {
 
 // ---------- difficulty ----------
 const r4 = () => 2 + Math.floor(Math.random() * 3); // 2..4 (the dials start on 1)
+// tier 0: strip, dial, two panels, a gear train, a drawer, the key.
+// tier 1 adds the hidden code plate and three levers that hold the gears.
+// tier 2 adds three dials, a second missing gear, a covered lever bank, the lid medallion and the true lock behind.
+const pattern = () => [0, 1, 2].map(() => (Math.random() < 0.5 ? 1 : 0));
 const DIFFS = {
-  apprentice: { dials: 1, code: [], realLockBehind: false, hints: Infinity, video: 'assets/video/win.mp4' },
-  craftsman: { dials: 1, code: [r4()], realLockBehind: false, hints: 3, video: 'assets/video/win.mp4' },
-  master: { dials: 3, code: [1 + Math.floor(Math.random() * 4), r4(), 1 + Math.floor(Math.random() * 4)], realLockBehind: true, hints: 0, video: 'assets/video/win_master.mp4' },
+  apprentice: { tier: 0, dials: 1, code: [], levers: null, realLockBehind: false, hints: Infinity, video: 'assets/video/win.mp4' },
+  craftsman: { tier: 1, dials: 1, code: [r4()], levers: pattern(), realLockBehind: false, hints: 5, video: 'assets/video/win.mp4' },
+  master: { tier: 2, dials: 3, code: [r4(), r4(), r4()], levers: pattern(), medal: 2 + Math.floor(Math.random() * 2), realLockBehind: true, hints: 0, video: 'assets/video/win_master.mp4' },
+};
+// the order a player meets the mechanisms in: drives the hints and the step counter
+const STEPS = {
+  apprentice: ['strip', 'dial', 'panelR', 'gearA', 'latch', 'panelL', 'peg1', 'crank', 'drawer', 'key', 'insert', 'turn'],
+  craftsman: ['strip', 'cover', 'dial', 'panelR', 'gearA', 'latch', 'panelL', 'peg1', 'lever0', 'lever1', 'lever2', 'crank', 'drawer', 'key', 'insert', 'turn'],
+  master: ['strip', 'cover', 'dial0', 'dial1', 'dial2', 'panelR', 'gearA', 'latch', 'panelL', 'peg1', 'crankA', 'backCover', 'lever0', 'lever1', 'lever2', 'drawer', 'gearB', 'peg2', 'crankB', 'rings', 'key', 'shutter', 'insert', 'turn'],
 };
 // texts follow the chosen language
 for (const [k, d] of Object.entries(DIFFS)) {
@@ -192,60 +213,126 @@ function part(obj, def) { const p = { obj, ...def }; obj.traverse((o) => (o.user
 function setSlide(p, v) { p.value = v; p.obj.position.copy(p.base).addScaledVector(p.axis, v); }
 function wiggle(p) { const v = p.value; setSlide(p, Math.min(p.max, v + 0.03)); setTimeout(() => setSlide(p, v), 90); sfx.wood(); }
 
-let strip, panel, key, keyhole, lidPivot, gem, gemLight, glow, keyObj, keyHome, keyHolder;
+let strip, panel, key, keyhole, lidPivot, gem, gemLight, glow;
 const dials = [];
 let dialOn = false, keyInserted = false, keyTurned = false, opened = false;
-const solved = { strip: false, panel: false };
+const solved = {};
+// named mechanisms and what has happened to them
+const P = {};
+const F = { got: new Set(), latch: false, peg1: false, peg2: false, trainA: false, trainB: false, leversOk: false, medalFree: false, medalOpen: false };
+const levers = [];
+let medalPos = 0;
 
-// ---------- build the chest from the loaded models ----------
-function build({ base, lid, keyGltf }) {
-  // BASE — width 3 units
-  const baseG = normalise(prepModel(base), 'x', 3);
-  box.add(baseG); box.updateMatrixWorld(true);
-  const bb = new THREE.Box3().setFromObject(baseG);
-  const yMin = bb.min.y, yMax = bb.max.y, H = yMax - yMin, zMax = bb.max.z, zMin = bb.min.z, xMax = bb.max.x;
+// a brass gear, flat in its XY plane
+const gearGeos = {};
+function gearGeo(r, n = 12, th = 0.03) {
+  const k = r + '_' + n + '_' + th; if (gearGeos[k]) return gearGeos[k];
+  const sh = new THREE.Shape(), ri = r * 0.8, w = (Math.PI * 2) / n;
+  for (let i = 0; i < n; i++) {
+    const a = i * w;
+    [[ri, a], [r, a + w * 0.18], [r, a + w * 0.45], [ri, a + w * 0.63]].forEach(([rr, aa], j) => {
+      const x = Math.cos(aa) * rr, y = Math.sin(aa) * rr; if (!i && !j) sh.moveTo(x, y); else sh.lineTo(x, y);
+    });
+  }
+  sh.closePath();
+  const hole = new THREE.Path(); hole.absarc(0, 0, r * 0.2, 0, Math.PI * 2, true); sh.holes.push(hole);
+  for (let i = 0; i < 4; i++) { const h = new THREE.Path(), a = i * Math.PI / 2 + Math.PI / 4; h.absarc(Math.cos(a) * r * 0.5, Math.sin(a) * r * 0.5, r * 0.15, 0, Math.PI * 2, true); sh.holes.push(h); }
+  const g = new THREE.ExtrudeGeometry(sh, { depth: th, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.004, bevelSegments: 1, curveSegments: 6 });
+  g.translate(0, 0, -th / 2); g.computeVertexNormals();
+  return (gearGeos[k] = g);
+}
+const GEAR_R = 0.094;
+function gearMesh(parent, x = 0, y = 0, z = 0) { return mk(gearGeo(GEAR_R), M.brass, x, y, z, parent); }
+function slidePart(obj, axis, max, extra = {}) { return part(obj, { type: 'slide', axis, base: obj.position.clone(), min: 0, max, value: 0, ...extra }); }
+// something the player can carry off the chest into the bag
+function pickPart(obj, item, available, foundMsg, extra = {}) {
+  return part(obj, { type: 'pick', item, available, home: { parent: obj.parent, p: obj.position.clone(), q: obj.quaternion.clone(), s: obj.scale.clone() },
+    onTap() { if (available()) toast(t(foundMsg)); }, ...extra });
+}
+
+// ---------- build the chest (laser-cut plywood, every part made here) ----------
+const W = 3, D = 2.7, HB = 1.6, HL = 0.42, T = 0.06;
+const yMin = -HB / 2, yMax = HB / 2, zMax = D / 2, zMin = -D / 2, xMax = W / 2;
+const KL = 0.62; // key length
+let trainGears = [], turning = false, rings = [], ringG = null, ringKey = null;
+
+// burnt symbols for the dials and the code plate: 1 moon, 2 star, 3 sun, 4 mountain
+function drawSymbol(x, n, cx, cy, r) {
+  x.beginPath();
+  if (n === 1) { x.arc(cx, cy, r, 0.3 * Math.PI, 1.7 * Math.PI); x.arc(cx + r * 0.5, cy, r * 0.82, 1.62 * Math.PI, 0.38 * Math.PI, true); x.fill(); return; }
+  if (n === 2) { for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; x.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } x.closePath(); x.fill(); return; }
+  if (n === 3) {
+    x.arc(cx, cy, r * 0.45, 0, Math.PI * 2); x.fill(); x.lineWidth = r * 0.16; x.lineCap = 'round';
+    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4; x.beginPath(); x.moveTo(cx + Math.cos(a) * r * 0.65, cy + Math.sin(a) * r * 0.65); x.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); x.stroke(); }
+    return;
+  }
+  x.moveTo(cx, cy - r); x.lineTo(cx + r * 0.95, cy + r * 0.75); x.lineTo(cx - r * 0.95, cy + r * 0.75); x.closePath(); x.fill();
+}
+function canvasMat(w, h, paint, opts = {}) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); paint(x, w, h);
+  const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 8;
+  return new THREE.MeshStandardMaterial({ map: tx, roughness: 0.75, ...opts });
+}
+const BIRCH_BG = '#ecd3a6', BURN = '#4a2812';
+// finger joints at the vertical corners: every other step shows the neighbouring board's end
+function fingers(parent, h, y0, n) {
+  const sh = h / n;
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (let i = 1; i < n; i += 2) {
+    const yc = y0 - h / 2 + (i + 0.5) * sh;
+    const a = mk(new THREE.PlaneGeometry(T, sh), M.edge, sx * (W / 2 - T / 2), yc, sz * (D / 2 + 0.0015), parent);
+    a.rotation.y = sz < 0 ? Math.PI : 0; a.castShadow = false;
+    const b = mk(new THREE.PlaneGeometry(T, sh), M.birch, sx * (W / 2 + 0.0015), yc, sz * (D / 2 - T / 2), parent);
+    b.rotation.y = sx * Math.PI / 2; b.castShadow = false;
+  }
+}
+// an open ring with a gap: the rings of the lid maze
+function cRing(r0, r1, gap) {
+  const s = new THREE.Shape(); s.absarc(0, 0, r1, gap / 2, Math.PI * 2 - gap / 2, false); s.absarc(0, 0, r0, Math.PI * 2 - gap / 2, gap / 2, true); s.closePath();
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.028, bevelEnabled: false, curveSegments: 28 }); g.rotateX(-Math.PI / 2); return g;
+}
+
+function build({ keyGltf }) {
+  box.quaternion.identity();
+  const tier = DIFF.tier;
   catcher.position.y = yMin - 0.62;
 
-  const rc = new THREE.Raycaster();
-  const cast = (o, d) => { rc.set(o, d); const h = rc.intersectObject(baseG, true)[0]; return h ? h.point : null; };
-  const frontZ = (x, y) => cast(new V3(x, y, 20), new V3(0, 0, -1))?.z ?? zMax;
-  const rightX = (y, z) => cast(new V3(20, y, z), new V3(-1, 0, 0))?.x ?? xMax;
-  const maxOver = (f, a0, a1, b0, b1) => { let m = -Infinity; for (let i = 0; i <= 6; i++) for (let j = 0; j <= 3; j++) m = Math.max(m, f(a0 + (a1 - a0) * i / 6, b0 + (b1 - b0) * j / 3)); return m; };
-  const floorY = cast(new V3(0, 20, 0), new V3(0, -1, 0))?.y ?? yMin + 0.2;
+  // ----- the box: four engraved walls, a floor, little feet -----
+  const baseG = new THREE.Group(); box.add(baseG);
+  board(W, HB, T, '+z', M.front, 0, 0, zMax - T / 2, baseG);
+  board(W, HB, T, '-z', M.back, 0, 0, zMin + T / 2, baseG);
+  board(T, HB, D - 2 * T, '+x', M.side, xMax - T / 2, 0, 0, baseG);
+  board(T, HB, D - 2 * T, '-x', M.side, -xMax + T / 2, 0, 0, baseG);
+  board(W - 2 * T, T, D - 2 * T, '-y', M.birch, 0, yMin + T / 2, 0, baseG);
+  const floor = mk(new THREE.PlaneGeometry(W - 2 * T, D - 2 * T), M.velvet, 0, yMin + T + 0.002, 0, baseG); floor.rotation.x = -Math.PI / 2;
+  fingers(baseG, HB, 0, 7);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) board(0.22, 0.06, 0.22, '+y', M.amber, sx * (xMax - 0.17), yMin - 0.03, sz * (zMax - 0.17), baseG);
+  const floorY = yMin + T;
 
-  // 1) lower front strip with its groove
-  const sy = yMin + H * 0.36, sw = 1.1, sh = 0.2;
-  const sx0 = -0.62;
-  const dialX = sx0 - sw / 2 + 0.2;
-  const dialZ = frontZ(dialX, sy);
-  const stripZ = Math.max(maxOver((x, y) => frontZ(x, y), -1.3, 1.3, sy - sh / 2, sy + sh / 2), dialZ + 0.03) + 0.03;
-  const rail = mk(B(2.7, 0.03, 0.012), M.brassDark, 0, sy + sh / 2 + 0.012, stripZ - 0.02, box);
-  mk(B(2.7, 0.03, 0.012), M.brassDark, 0, sy - sh / 2 - 0.012, stripZ - 0.02, box);
-  mk(B(2.66, sh - 0.02, 0.01), M.hole, 0, sy, stripZ - 0.035, box).castShadow = false; // shadow gap behind the strip
-  const stripObj = mk(B(sw, sh, 0.05), M.maple, sx0, sy, stripZ, box);
-  mk(B(0.03, sh * 0.7, 0.01), M.brass, sw / 2 - 0.1, 0, 0.028, stripObj).castShadow = false;
-  mk(B(0.03, sh * 0.7, 0.01), M.brass, -sw / 2 + 0.1, 0, 0.028, stripObj).castShadow = false;
-  strip = part(stripObj, {
-    type: 'slide', axis: new V3(1, 0, 0), base: stripObj.position.clone(), min: 0, max: 1.25, value: 0,
-    onTap() { wiggle(this); toast(t('strip.loose')); },
+  const keyMesh = (len = KL) => normalise(keyGltf.scene.clone(true), 'x', len);
+  const makeKey = (len = KL) => { const g = new THREE.Group(); g.add(keyMesh(len)); g.add(hitProxy(len * 1.05, len * 0.42, 0.18)); return g; };
+  const makeGear = () => { const g = new THREE.Group(); gearMesh(g); g.add(hitProxy(0.26, 0.26, 0.08)); return g; };
+
+  // ----- FRONT: a sliding strip over the dials, the lock, a drawer -----
+  const z0 = zMax;
+  const sy = -0.12, sw = 1.1, sh = 0.2, sx0 = -0.62;
+  for (const s of [-1, 1]) mk(B(2.7, 0.035, 0.05), M.amber, 0, sy + s * (sh / 2 + 0.02), z0 + 0.025, box);
+  const groove = mk(new THREE.PlaneGeometry(2.66, sh + 0.006), M.burn, 0, sy, z0 + 0.001, box); groove.castShadow = false;
+  const stripObj = mk(B(sw, sh, 0.035), M.teal, sx0, sy, z0 + 0.034, box);
+  for (const s of [-1, 1]) mk(B(0.018, sh * 0.62, 0.004), M.burn, s * (sw / 2 - 0.1), 0, 0.018, stripObj).castShadow = false;
+  strip = slidePart(stripObj, new V3(1, 0, 0), 1.25, { openMsg: 'dial.found', onTap() { wiggle(this); toast(t('strip.loose')); } });
+
+  const dialFace = canvasMat(256, 256, (x) => {
+    x.fillStyle = BIRCH_BG; x.fillRect(0, 0, 256, 256); x.fillStyle = BURN; x.strokeStyle = BURN;
+    drawSymbol(x, 1, 128, 34, 22); drawSymbol(x, 2, 222, 128, 24); drawSymbol(x, 3, 128, 222, 24); drawSymbol(x, 4, 34, 128, 22);
+    x.lineWidth = 5; x.strokeRect(6, 6, 244, 244);
   });
-
-  // 2) brass dials hidden under the strip, numbered 1-4 (the pointer starts on 1)
-  const numTex = (() => {
-    const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d');
-    const g = x.createLinearGradient(0, 0, 128, 128); g.addColorStop(0, '#8a6626'); g.addColorStop(1, '#5c4116');
-    x.fillStyle = g; x.fillRect(0, 0, 128, 128);
-    x.fillStyle = '#f3d58a'; x.font = 'bold 30px Georgia, serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillText('1', 64, 16); x.fillText('2', 112, 64); x.fillText('3', 64, 112); x.fillText('4', 16, 64);
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
-  })();
-  const dialMat = new THREE.MeshStandardMaterial({ map: numTex, metalness: 0.7, roughness: 0.4 });
+  const dialX = sx0 - sw / 2 + 0.2;
   for (let i = 0; i < DIFF.dials; i++) {
-    const dial = new THREE.Group(); dial.position.set(dialX + i * 0.25, sy, stripZ - 0.03); box.add(dial);
-    mk(B(0.2, 0.2, 0.01), dialMat, 0, 0, 0, dial);
-    const knob = new THREE.Group(); knob.position.z = 0.01; dial.add(knob);
-    const disc = mk(new THREE.CylinderGeometry(0.055, 0.055, 0.012, 32), M.brass, 0, 0, 0, knob); disc.rotation.x = Math.PI / 2;
-    mk(B(0.016, 0.06, 0.006), M.hole, 0, 0.025, 0.008, knob); // pointer
+    const dial = new THREE.Group(); dial.position.set(dialX + i * 0.25, sy, z0 + 0.003); box.add(dial);
+    mk(B(0.2, 0.2, 0.004), [M.edge, M.edge, M.edge, M.edge, dialFace, M.edge], 0, 0, 0, dial);
+    const knob = new THREE.Group(); knob.position.z = 0.006; dial.add(knob);
+    const disc = mk(new THREE.CylinderGeometry(0.058, 0.058, 0.008, 32), M.amber, 0, 0, 0, knob); disc.rotation.x = Math.PI / 2;
+    mk(B(0.014, 0.05, 0.003), M.burn, 0, 0.028, 0.005, knob);
     dial.add(hitProxy(0.24, 0.24, 0.02, 0, 0, 0.005));
     const d = { pos: 1, knob, obj: dial };
     dials.push(d);
@@ -255,162 +342,262 @@ function build({ base, lid, keyGltf }) {
         if (strip.value < 0.5) return;
         d.pos = (d.pos % 4) + 1;
         animate(knob.rotation, 'z', -(d.pos - 1) * Math.PI / 2, 0.18);
-        sfx.metal();
+        sfx.tick(); sfx.wood();
         const was = dialOn;
         dialOn = DIFF.code.length ? dials.every((q, j) => q.pos === DIFF.code[j]) : dials[0].pos !== 1;
+        if (dialOn) F.got.add('dialSet');
         if (dialOn && !was) setTimeout(() => { sfx.gears(); toast(t('gears')); }, 250);
         else if (!dialOn && was) setTimeout(() => sfx.thunk(), 200);
       },
     });
   }
 
-  // 3) right end panel on two brass rails, slides toward the back once the dial is set
-  const py = yMin + H * 0.5, ph = H * 0.42, pd = 1.15, pz0 = zMax - 0.22 - pd / 2;
-  const faceX = maxOver((z, y) => rightX(y, z), zMin + 0.1, zMax - 0.1, py - ph / 2, py + ph / 2);
-  const off = 0.075;
-  for (const s of [-1, 1]) mk(B(0.05, 0.035, (zMax - zMin) + 0.5), M.brass, faceX + off / 2, py + s * (ph / 2 + 0.03), -0.25, box);
-  const recess = mk(new THREE.PlaneGeometry(0.8, ph * 0.62), M.velvet, faceX + 0.003, py, pz0 + 0.12, box); recess.rotation.y = Math.PI / 2;
-  const recessRim = mk(B(0.006, ph * 0.62 + 0.05, 0.85), M.brassDark, faceX + 0.001, py, pz0 + 0.12, box); recessRim.castShadow = false;
-  const panelObj = mk(B(0.05, ph, pd), M.walnut, faceX + off + 0.025, py, pz0, box);
-  const pull = mk(B(0.02, ph * 0.5, 0.05), M.brass, 0.032, 0, -pd / 2 + 0.12, panelObj); pull.castShadow = false;
-  for (const s of [-1, 1]) mk(new THREE.SphereGeometry(0.022, 12, 8), M.brass, 0.03, s * (ph / 2 - 0.06), pd / 2 - 0.06, panelObj);
-  panel = part(panelObj, {
-    type: 'slide', axis: new V3(0, 0, -1), base: panelObj.position.clone(), min: 0, max: 1.05, value: 0,
-    lock: () => !dialOn, lockMax: 0.03,
+  // the drawer, low on the front, opened by the gear train (or by the levers in Master)
+  const dy = -0.52, dx = 0.55, dw = 0.9, dh = 0.2;
+  mk(new THREE.PlaneGeometry(dw + 0.02, dh + 0.02), M.hole, dx, dy, z0 + 0.001, box).castShadow = false;
+  const drawerObj = new THREE.Group(); drawerObj.position.set(dx, dy, z0 + 0.02); box.add(drawerObj);
+  mk(B(dw, dh, 0.04), M.amber, 0, 0, 0, drawerObj);
+  const dk = mk(new THREE.CylinderGeometry(0.032, 0.032, 0.04, 20), M.teal, 0, 0, 0.035, drawerObj); dk.rotation.x = Math.PI / 2;
+  mk(B(dw - 0.08, 0.015, 0.46), M.birch, 0, -dh / 2 + 0.02, -0.25, drawerObj);
+  for (const s of [-1, 1]) mk(B(0.015, dh - 0.05, 0.46), M.birch, s * (dw / 2 - 0.05), -0.02, -0.25, drawerObj);
+  mk(B(dw - 0.08, dh - 0.05, 0.015), M.birch, 0, -0.02, -0.47, drawerObj);
+  P.drawer = slidePart(drawerObj, new V3(0, 0, 1), 0.5, {
+    openMsg: 'drawer.open', lock: () => (tier === 2 ? !F.leversOk : !F.trainA), lockMax: 0.015,
+    onTap() { wiggle(this); toast(t(this.lock() ? 'drawer.stuck' : 'drawer.moves')); },
+  });
+  const inDrawer = tier === 2 ? makeGear() : makeKey();
+  inDrawer.position.set(0, -dh / 2 + 0.04, -0.2); inDrawer.rotation.x = -Math.PI / 2; if (tier < 2) inDrawer.scale.set(1, 1, 0.55);
+  drawerObj.add(inDrawer);
+  if (tier === 2) P.gearB = pickPart(inDrawer, 'gear', () => P.drawer.value > 0.4, 'gear.found', { id: 'gearB' });
+  else P.key = key = pickPart(inDrawer, 'key', () => P.drawer.value > 0.4, 'key.found', { id: 'key' });
+
+  // ----- RIGHT: a panel on rails, the dial frees it; behind it a gear (and the lever code) -----
+  const py = 0.02, ph = 0.72, pd = 1.15, pz0 = zMax - 0.22 - pd / 2, cz = pz0 + 0.12, off = 0.06;
+  for (const sx of [-1, 1]) {
+    for (const s of [-1, 1]) mk(B(off, 0.04, 2.3), M.amber, sx * (xMax + off / 2), py + s * (ph / 2 + 0.03), 0, box);
+    const felt = mk(new THREE.PlaneGeometry(0.82, ph * 0.72), M.velvet, sx * (xMax + 0.002), py, cz, box); felt.rotation.y = sx * Math.PI / 2; felt.castShadow = false;
+  }
+  const panelObj = mk(B(0.04, ph, pd), M.amber, xMax + off + 0.02, py, pz0, box);
+  mk(B(0.006, ph * 0.5, 0.03), M.burn, 0.021, 0, -pd / 2 + 0.1, panelObj).castShadow = false;
+  panel = slidePart(panelObj, new V3(0, 0, -1), 1.05, {
+    openMsg: 'compartment', lock: () => !dialOn, lockMax: 0.03,
     onTap() { wiggle(this); toast(dialOn ? t('panel.moves') : t('panel.stuck')); },
   });
+  const gA = makeGear(); gA.position.set(xMax + 0.022, py + 0.04, cz + 0.17); gA.rotation.y = Math.PI / 2; box.add(gA);
+  P.gearA = pickPart(gA, 'gear', () => panel.value > 0.6, 'gear.found', { id: 'gearA' });
+  if (DIFF.levers) {
+    const plq = mk(new THREE.PlaneGeometry(0.3, 0.16), canvasMat(256, 136, (x) => {
+      x.fillStyle = BIRCH_BG; x.fillRect(0, 0, 256, 136); x.strokeStyle = BURN; x.fillStyle = BURN; x.lineWidth = 6; x.strokeRect(5, 5, 246, 126);
+      DIFF.levers.forEach((u, i) => { const cx = 50 + i * 78; x.beginPath(); if (u) { x.moveTo(cx, 28); x.lineTo(cx + 26, 78); x.lineTo(cx - 26, 78); } else { x.moveTo(cx, 108); x.lineTo(cx + 26, 58); x.lineTo(cx - 26, 58); } x.closePath(); x.fill(); });
+    }), xMax + 0.004, py + 0.02, cz - 0.2, box);
+    plq.rotation.y = Math.PI / 2; plq.castShadow = false;
+  }
 
-  // 4) the key, lying on velvet behind the panel
-  const KL = 0.62; // key length in world units
-  const makeKey = () => {
-    const g = new THREE.Group(); const k = normalise(keyGltf.scene.clone(true), 'x', KL); g.add(k);
-    g.add(hitProxy(KL * 1.05, KL * 0.42, 0.18));
-    return g;
+  // ----- LEFT: a latched panel hides the gear train and its crank -----
+  const panelLObj = mk(B(0.04, ph, pd), M.amber, -(xMax + off + 0.02), py, pz0, box);
+  P.panelL = slidePart(panelLObj, new V3(0, 0, -1), 1.05, {
+    openMsg: tier === 2 ? 'train.found2' : 'train.found', lock: () => !F.latch, lockMax: 0.02,
+    onTap() { wiggle(this); toast(t(F.latch ? 'panel.moves' : 'panelL.stuck')); },
+  });
+  const latch = new THREE.Group(); latch.position.set(-0.03, ph / 2 - 0.12, -pd / 2 + 0.07); panelLObj.add(latch);
+  const lp = mk(new THREE.CylinderGeometry(0.026, 0.026, 0.02, 20), M.brass, 0, 0, 0, latch); lp.rotation.z = Math.PI / 2;
+  mk(B(0.014, 0.04, 0.17), M.teal, -0.012, 0, -0.05, latch);
+  latch.add(hitProxy(0.08, 0.16, 0.24, 0, 0, -0.04));
+  mk(B(0.04, 0.06, 0.06), M.edge, -(xMax + 0.025), py + ph / 2 - 0.12, pz0 - pd / 2 - 0.05, box); // the keeper the latch hooks behind
+  P.latch = part(latch, {
+    type: 'tap',
+    onTap() {
+      if (P.panelL.value > 0.05) return;
+      F.latch = !F.latch; sfx.tick(); sfx.wood();
+      animate(latch.rotation, 'x', F.latch ? Math.PI / 2 : 0, 0.2);
+      if (F.latch) toast(t('latch.open'));
+    },
+  });
+  const trainG = new THREE.Group(); trainG.position.set(-xMax - 0.004, py, cz); trainG.rotation.y = -Math.PI / 2; box.add(trainG);
+  const GX = [0.27, 0.09, -0.09, -0.27], phase = (k) => (k % 2 ? Math.PI / 12 : 0);
+  trainGears = [null, null, null, null];
+  // the crank gear, with its handle
+  const g0 = new THREE.Group(); g0.position.set(GX[0], 0, 0.02); trainG.add(g0); gearMesh(g0);
+  mk(B(0.024, 0.12, 0.014), M.teal, 0, 0.06, 0.026, g0);
+  const ck = mk(new THREE.CylinderGeometry(0.022, 0.022, 0.05, 16), M.brass, 0, 0.11, 0.05, g0); ck.rotation.x = Math.PI / 2;
+  g0.add(hitProxy(0.26, 0.3, 0.12, 0, 0.02, 0.03));
+  trainGears[0] = g0;
+  const g3 = new THREE.Group(); g3.position.set(GX[3], 0, 0.02); g3.rotation.z = phase(3); trainG.add(g3); gearMesh(g3);
+  mk(B(0.02, 0.16, 0.01), M.burn, 0, 0, 0.02, g3);
+  trainGears[3] = g3;
+  const pegs = [1, 2].map((k) => {
+    const pg = new THREE.Group(); pg.position.set(GX[k], 0, 0); trainG.add(pg);
+    const pin = mk(new THREE.CylinderGeometry(0.013, 0.013, 0.05, 12), M.brass, 0, 0, 0.025, pg); pin.rotation.x = Math.PI / 2;
+    pg.add(hitProxy(0.2, 0.2, 0.08, 0, 0, 0.03));
+    const p = part(pg, {
+      type: 'tap', drop: 'gear',
+      onTap() { if (this.drop) toast(t('peg.empty')); },
+      onDrop() {
+        const g = new THREE.Group(); g.position.set(GX[k], 0, 0.02); g.rotation.z = phase(k); trainG.add(g); gearMesh(g);
+        g.traverse((o) => (o.userData.part = p)); trainGears[k] = g;
+        this.drop = null; F['peg' + k] = true; sfx.metal(); sfx.wood(); toast(t('peg.fit'));
+        return true;
+      },
+    });
+    return p;
+  });
+  P.peg1 = pegs[0]; P.peg2 = pegs[1];
+  if (tier < 2) pegs[1].onDrop(); // only one gear is missing below Master
+  const jam = (msg) => { sfx.thunk(); animate(g0.rotation, 'z', -0.35, 0.12, () => animate(g0.rotation, 'z', 0, 0.2)); toast(t(msg)); };
+  const turnTrain = (full, done) => {
+    turning = true; sfx.gears(); setTimeout(() => sfx.gears(), 700);
+    const st = { a: 0 }; const tw = animate(st, 'a', Math.PI * 2, 1.5, () => { turning = false; done(); }, easeInOut);
+    tw.onStep = () => trainGears.forEach((g, k) => { if (g && (full || k < 2)) g.rotation.z = phase(k) + (k % 2 ? 1 : -1) * st.a; });
   };
-  keyObj = makeKey();
-  keyObj.position.set(faceX + 0.035, py, pz0 + 0.12); keyObj.rotation.y = -Math.PI / 2; keyObj.scale.set(1, 1, 0.55);
-  box.add(keyObj);
-  keyHome = { p: keyObj.position.clone(), q: keyObj.quaternion.clone(), s: keyObj.scale.clone() };
-  key = part(keyObj, {
-    type: 'pick', item: 'key', available: () => panel.value > 0.6,
-    onTap() { toast(t('key.found')); },
+  P.crank = part(g0, {
+    type: 'tap',
+    onTap() {
+      if (turning) return;
+      if (!F.peg1) return jam('crank.jam');
+      if (tier === 1 && !F.leversOk) return jam('crank.held');
+      const full = F.peg2;
+      turnTrain(full, () => {
+        sfx.clack();
+        if (tier < 2 || !full) { if (!F.trainA) { F.trainA = true; toast(t(tier < 2 ? 'crank.front' : 'crank.back')); } }
+        else if (!F.trainB) { F.trainB = true; toast(t('crank.lid')); checkRings(); }
+      });
+    },
   });
 
-  // 5) keyholes — the engraved escutcheons are part of the model (front, and a mirrored one on the back).
-  // Find each by the bump it makes in the panel and cover it with a touch target.
-  let ky = yMax - H * 0.3, best = -Infinity;
-  for (let y = yMin + H * 0.35; y < yMax - 0.05; y += 0.01) {
-    const d = frontZ(0, y) - (frontZ(-0.35, y) + frontZ(0.35, y)) / 2;
-    if (d > best) { best = d; ky = y; }
+  // ----- BACK: the lever bank (Craftsman, Master), its cover (Master), the true lock (Master) -----
+  const ly = -0.35;
+  if (DIFF.levers) {
+    mk(B(1.0, 0.36, 0.012), M.amber, 0, ly, zMin - 0.006, box);
+    DIFF.levers.forEach((want, i) => {
+      const lg = new THREE.Group(); lg.position.set(0.3 - i * 0.3, ly, zMin - 0.012); lg.rotation.y = Math.PI; box.add(lg);
+      mk(B(0.04, 0.26, 0.004), M.burn, 0, 0, 0.002, lg).castShadow = false;
+      const pv = new THREE.Group(); pv.position.z = 0.01; lg.add(pv);
+      mk(B(0.036, 0.12, 0.026), M.teal, 0, 0.06, 0, pv);
+      mk(new THREE.SphereGeometry(0.022, 14, 10), M.brass, 0, 0.12, 0, pv);
+      lg.add(hitProxy(0.22, 0.32, 0.05, 0, 0, 0.018)); // stays under the Master cover
+      const L = { s: 1 - want, pv, obj: lg }; levers.push(L); pv.rotation.z = L.s ? 0 : Math.PI;
+      part(lg, {
+        type: 'tap',
+        onTap() {
+          L.s ^= 1; animate(pv.rotation, 'z', L.s ? 0 : Math.PI, 0.2); sfx.clack();
+          const ok = levers.every((q, j) => q.s === DIFF.levers[j]);
+          if (ok && !F.leversOk) setTimeout(() => { sfx.gears(); toast(t('levers.ok')); }, 250);
+          F.leversOk = ok;
+        },
+      });
+    });
   }
-  const backZ = (x, y) => cast(new V3(x, y, -20), new V3(0, 0, 1))?.z ?? zMin;
-  let by = ky, bbest = -Infinity;
-  for (let y = yMin + H * 0.35; y < yMax - 0.05; y += 0.01) {
-    const d = (backZ(-0.35, y) + backZ(0.35, y)) / 2 - backZ(0, y);
-    if (d > bbest) { bbest = d; by = y; }
+  if (tier === 2) {
+    const cv = mk(B(1.0, 0.42, 0.03), M.amber, 0, ly, zMin - 0.075, box);
+    mk(B(0.03, 0.2, 0.006), M.burn, -0.45, 0, -0.016, cv).castShadow = false;
+    for (const s of [-1, 1]) mk(B(1.95, 0.03, 0.05), M.amber, 0.45, ly + s * 0.235, zMin - 0.07, box);
+    P.backCover = slidePart(cv, new V3(1, 0, 0), 0.95, {
+      openMsg: 'levers.found', lock: () => !F.trainA, lockMax: 0.02,
+      onTap() { wiggle(this); toast(t(this.lock() ? 'cover.stuck' : 'panel.moves')); },
+    });
   }
-  // the back escutcheon is only painted on the generated texture: in Master, mount a real brass lock over it
-  const hasBack = DIFF.realLockBehind;
-  if (bbest < 0.01 && hasBack) {
-    // find the painted escutcheon: sample the base colour texture along the back centre line and look for brass
-    by = ky;
-    try {
-      let tex = null; baseG.traverse((o) => { if (o.isMesh && o.material.map && !tex) tex = o.material.map; });
-      const img = tex.image; const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256;
-      const cx = cv.getContext('2d'); cx.drawImage(img, 0, 0, 256, 256); const px = cx.getImageData(0, 0, 256, 256).data;
-      const brass = (uv) => { const u = Math.floor((uv.x % 1) * 255), v = Math.floor((tex.flipY ? 1 - uv.y % 1 : uv.y % 1) * 255); const i = (v * 256 + u) * 4; return (px[i] + px[i + 1]) / 2 - px[i + 2]; };
-      const ys = [];
-      for (let y = yMin + H * 0.35; y < yMax - 0.05; y += 0.01) {
-        rc.set(new V3(0, y, -20), new V3(0, 0, 1)); const h = rc.intersectObject(baseG, true)[0];
-        if (h?.uv && brass(h.uv) > 70) ys.push(y);
-      }
-      // the longest run of brass samples away from the top trim is the escutcheon
-      let run = [], bestRun = [];
-      for (const y of ys) { if (run.length && y - run[run.length - 1] > 0.015) run = []; run.push(y); if (run.length > bestRun.length && run.length < 40) bestRun = run.slice(); }
-      if (bestRun.length > 5) by = (bestRun[0] + bestRun[bestRun.length - 1]) / 2;
-    } catch (e) { console.warn('brass search failed', e); }
-  }
-  const realIsBack = hasBack;
+
+  // ----- locks: the front one, and in Master the true one behind its shutter -----
+  const ky = 0.42;
   const makeLock = (pos, back, real) => {
     const g = new THREE.Group(); g.position.copy(pos); if (back) g.rotation.y = Math.PI; box.add(g);
-    g.add(hitProxy(0.55, 0.55, 0.1, 0, 0, 0.03));
-    const holder = new THREE.Group(); g.add(holder);
+    const esc = mk(new THREE.CylinderGeometry(0.13, 0.13, 0.016, 40), M.brass, 0, 0, 0.008, g); esc.rotation.x = Math.PI / 2;
+    const h1 = mk(new THREE.CylinderGeometry(0.03, 0.03, 0.004, 20), M.hole, 0, 0.022, 0.017, g); h1.rotation.x = Math.PI / 2;
+    mk(B(0.024, 0.07, 0.004), M.hole, 0, -0.022, 0.017, g);
+    for (let a = 0; a < 4; a++) mk(new THREE.SphereGeometry(0.012, 10, 8), M.brassDark, Math.cos(a * Math.PI / 2 + Math.PI / 4) * 0.1, Math.sin(a * Math.PI / 2 + Math.PI / 4) * 0.1, 0.016, g);
+    g.add(back ? hitProxy(0.5, 0.5, 0.03, 0, 0, 0.012) : hitProxy(0.5, 0.5, 0.1, 0, 0, 0.03)); // the back one stays under its shutter
+    const holder = new THREE.Group(); holder.position.z = 0.02; g.add(holder);
     const p = part(g, {
       type: 'tap', drop: 'key', real, holder,
       onTap() {
-        if (!keyInserted || !real) {
-          sfx.rattle();
-          toast(real || DIFF.realLockBehind ? t('lock.locked') : t('lock.decor'));
-          return;
-        }
+        if (!keyInserted || !real) { sfx.rattle(); toast(real || DIFF.realLockBehind ? t('lock.locked') : t('lock.decor')); return; }
         if (keyTurned) return;
         keyTurned = true; sfx.metal();
         animate(holder.rotation, 'z', -Math.PI / 2, 0.45, () => { sfx.clack(); sfx.gears(); openLid(); });
       },
       onDrop() {
-        if (!real) {
-          sfx.rattle();
-          toast(DIFF.realLockBehind ? t('lock.fake.master') : t('lock.fake'));
-          return false;
-        }
+        if (!real) { sfx.rattle(); toast(DIFF.realLockBehind ? t('lock.fake.master') : t('lock.fake')); return false; }
+        if (P.shutter && P.shutter.value < P.shutter.max * 0.8) { sfx.wood(); toast(t('shutter.closed')); return false; }
         keyInserted = true;
-        const k = normalise(keyGltf.scene.clone(true), 'x', KL);
-        k.rotation.y = Math.PI / 2; k.position.z = KL * 0.5 - KL * 0.3;
+        const k = keyMesh(); k.rotation.y = Math.PI / 2; k.position.z = KL * 0.2;
         holder.add(k); holder.traverse((o) => (o.userData.part = p));
-        holder.position.z = 0.4; animate(holder.position, 'z', 0, 0.35, () => sfx.metal());
+        holder.position.z = 0.4; animate(holder.position, 'z', 0.02, 0.35, () => sfx.metal());
         toast(DIFF.realLockBehind ? t('lock.real.master') : t('lock.real'));
         return true;
       },
     });
     return p;
   };
-  const front = makeLock(new V3(0, ky, frontZ(0, ky)), false, !realIsBack);
-  let backLock = null;
-  if (hasBack) {
-    const bz = Math.min(backZ(-0.2, by), backZ(0.2, by), backZ(0, by)) - 0.004;
-    backLock = makeLock(new V3(0, by, bz), true, true);
-    const esc = new THREE.Group(); backLock.obj.add(esc);
-    const plateM = mk(new THREE.CylinderGeometry(0.15, 0.15, 0.02, 48), M.brass, 0, 0, 0.01, esc); plateM.rotation.x = Math.PI / 2;
-    const ring = mk(new THREE.TorusGeometry(0.15, 0.012, 10, 48), M.brassDark, 0, 0, 0.02, esc);
-    const h1 = mk(new THREE.CylinderGeometry(0.032, 0.032, 0.004, 20), M.hole, 0, 0.022, 0.021, esc); h1.rotation.x = Math.PI / 2;
-    mk(B(0.026, 0.075, 0.004), M.hole, 0, -0.024, 0.021, esc);
-    for (const a of [0, 1, 2, 3]) mk(new THREE.SphereGeometry(0.013, 10, 8), M.brass, Math.cos(a * Math.PI / 2 + Math.PI / 4) * 0.115, Math.sin(a * Math.PI / 2 + Math.PI / 4) * 0.115, 0.02, esc);
-    esc.traverse((o) => (o.userData.part = backLock));
-    backLock.holder.position.z = 0.02;
+  const front = makeLock(new V3(0, ky, z0), false, !DIFF.realLockBehind);
+  keyhole = front;
+  if (DIFF.realLockBehind) {
+    keyhole = makeLock(new V3(0, ky, zMin), true, true);
+    for (const s of [-1, 1]) mk(B(1.0, 0.03, 0.04), M.amber, -0.25, ky + s * 0.2, zMin - 0.02, box);
+    const sh2 = mk(B(0.36, 0.36, 0.016), M.teal, 0, ky, zMin - 0.032, box);
+    mk(new THREE.TorusGeometry(0.07, 0.01, 8, 24), M.burn, 0, 0, -0.009, sh2);
+    P.shutter = slidePart(sh2, new V3(-1, 0, 0), 0.42, { onTap() { wiggle(this); } });
   }
-  keyhole = realIsBack ? backLock : front;
 
-  // 6) engraved brass plate under the chest — the code for the dials (turn the chest over to read it)
-  const bottomY = cast(new V3(0, -20, 0), new V3(0, 1, 0))?.y ?? yMin;
-  const pc = document.createElement('canvas'); pc.width = 512; pc.height = 300; const px = pc.getContext('2d');
-  const pg = px.createLinearGradient(0, 0, 512, 300); pg.addColorStop(0, '#d9b060'); pg.addColorStop(0.5, '#a97f34'); pg.addColorStop(1, '#c99d4c');
-  px.fillStyle = pg; px.fillRect(0, 0, 512, 300);
-  px.strokeStyle = '#4a3410'; px.lineWidth = 6; px.strokeRect(14, 14, 484, 272);
-  px.fillStyle = '#3a280c'; px.textAlign = 'center';
-  px.font = 'italic 30px Georgia, serif'; px.fillText(DIFF.plateTitle, 256, 70);
-  px.font = 'bold 86px Georgia, serif'; px.fillText(DIFF.code.length ? DIFF.code.join(' · ') : '✦', 256, 175);
-  px.font = 'italic 26px Georgia, serif'; px.fillText(DIFF.plateNote, 256, 245);
-  const ptex = new THREE.CanvasTexture(pc); ptex.colorSpace = THREE.SRGBColorSpace; ptex.anisotropy = 8;
-  const plate = mk(new THREE.PlaneGeometry(1.5, 0.88), new THREE.MeshStandardMaterial({ map: ptex, metalness: 0.85, roughness: 0.35 }), 0, bottomY - 0.004, 0, box);
+  // ----- BOTTOM: the engraved code plate, behind a sliding cover from Craftsman up -----
+  const plate = mk(new THREE.PlaneGeometry(1.5, 0.88), canvasMat(512, 300, (x) => {
+    x.fillStyle = BIRCH_BG; x.fillRect(0, 0, 512, 300);
+    x.strokeStyle = BURN; x.fillStyle = BURN; x.lineWidth = 5; x.strokeRect(14, 14, 484, 272); x.lineWidth = 2; x.strokeRect(24, 24, 464, 252);
+    x.textAlign = 'center'; x.font = 'italic 30px Georgia, serif'; x.fillText(DIFF.plateTitle, 256, 70);
+    const code = DIFF.code.length ? DIFF.code : [2];
+    code.forEach((n, i) => drawSymbol(x, n, 256 + (i - (code.length - 1) / 2) * 110, 160, 40));
+    x.font = 'italic 26px Georgia, serif'; x.fillText(DIFF.plateNote, 256, 248);
+  }), 0, yMin - 0.003, 0, box);
   plate.rotation.x = Math.PI / 2;
-
-  // LID — hinged at the back top edge
-  lidPivot = new THREE.Group(); lidPivot.position.set(0, yMax - 0.02, zMin); box.add(lidPivot);
-  let lidG;
-  if (lid) {
-    lidG = normalise(prepModel(lid), 'x', 3.06);
-    const lb = new THREE.Box3().setFromObject(lidG);
-    // stretch depth to the base's footprint so it closes properly
-    const sz = (zMax - zMin + 0.06) / (lb.max.z - lb.min.z);
-    lidG.scale.z *= sz;
-    const lb2 = new THREE.Box3().setFromObject(lidG);
-    lidG.position.set(0, -lb2.min.y, (zMax - zMin) / 2);
-  } else {
-    lidG = new THREE.Group();
-    mk(B(3.06, 0.32, zMax - zMin + 0.06), M.walnut, 0, 0.16, 0, lidG);
-    lidG.position.set(0, 0, (zMax - zMin) / 2);
+  if (tier >= 1) {
+    const cov = mk(B(1.62, 0.02, 0.98), M.teal, 0, yMin - 0.016, 0, box);
+    mk(B(0.3, 0.006, 0.03), M.burn, 0, -0.011, 0.4, cov).castShadow = false;
+    P.cover = slidePart(cov, new V3(0, 0, 1), 1.0, { openMsg: 'cover.open', onTap() { wiggle(this); } });
   }
-  lidPivot.add(lidG);
+
+  // ----- LID: engraved top; in Master a ring maze hides the key -----
+  lidPivot = new THREE.Group(); lidPivot.position.set(0, yMax, zMin); box.add(lidPivot);
+  const lidG = new THREE.Group(); lidG.position.set(0, 0, D / 2); lidPivot.add(lidG);
+  board(W, T, D, '+y', M.top, 0, HL - T / 2, 0, lidG);
+  board(W, HL - T, T, '+z', M.birch, 0, (HL - T) / 2, D / 2 - T / 2, lidG);
+  board(W, HL - T, T, '-z', M.birch, 0, (HL - T) / 2, -D / 2 + T / 2, lidG);
+  board(T, HL - T, D - 2 * T, '+x', M.birch, W / 2 - T / 2, (HL - T) / 2, 0, lidG);
+  board(T, HL - T, D - 2 * T, '-x', M.birch, -W / 2 + T / 2, (HL - T) / 2, 0, lidG);
+  fingers(lidG, HL - T, (HL - T) / 2, 3);
+  if (tier === 2) {
+    const well = mk(new THREE.CircleGeometry(0.38, 48), M.hole, 0, HL + 0.001, 0, lidG); well.rotation.x = -Math.PI / 2; well.castShadow = false;
+    const arrow = mk(new THREE.CircleGeometry(0.04, 3), M.burn, 0, HL + 0.002, 0.45, lidG); arrow.rotation.set(-Math.PI / 2, 0, -Math.PI / 2); arrow.castShadow = false;
+    ringKey = makeKey(0.34); ringKey.position.set(0, HL + 0.01, 0); ringKey.rotation.set(-Math.PI / 2, 0, 0.6); ringKey.scale.set(1, 1, 0.55); ringKey.visible = false; lidG.add(ringKey);
+    P.key = key = pickPart(ringKey, 'key', () => F.ringsOpen, 'key.found', { id: 'key' });
+    ringG = new THREE.Group(); ringG.position.set(0, HL, 0); lidG.add(ringG);
+    const centre = mk(new THREE.CylinderGeometry(0.115, 0.115, 0.03, 32), M.amber, 0, 0.015, 0, ringG);
+    for (const r of [0, Math.PI / 2]) mk(B(0.17, 0.03, 0.03), M.teal, 0, 0.04, 0, ringG).rotation.y = r;
+    part(centre, { type: 'tap', onTap() { sfx.rattle(); toast(t('rings.centre')); } });
+    const TARGET = 6;
+    [[0.12, 0.2], [0.2, 0.28], [0.28, 0.36]].forEach(([r0, r1], i) => {
+      const m = mk(cRing(r0 + 0.004, r1 - 0.004, 0.55), [M.amber, M.birch, M.amber][i], 0, 0, 0, ringG);
+      const R = { k: (TARGET - (1 + ((i + DIFF.medal) % 3)) + 8) % 8, m };
+      m.rotation.y = R.k * Math.PI / 4; rings.push(R);
+      part(m, {
+        type: 'tap',
+        onTap() {
+          if (F.ringsOpen) return;
+          R.k = (R.k + 1) % 8; animate(m.rotation, 'y', m.rotation.y + Math.PI / 4, 0.2); sfx.tick(); sfx.wood();
+          checkRings();
+        },
+      });
+    });
+    window.__rings = rings;
+    checkRings = () => {
+      const aligned = rings.every((q) => q.k === TARGET);
+      if (!aligned || F.ringsOpen) return;
+      if (!F.trainB) { setTimeout(() => { sfx.thunk(); toast(t('rings.held')); }, 250); return; }
+      F.ringsOpen = true;
+      setTimeout(() => {
+        sfx.clack(); sfx.gears(); ringKey.visible = true;
+        animate(ringG.position, 'y', HL + 0.08, 0.35, () => animate(ringG.position, 'x', 0.85, 0.6, () => toast(t('rings.open'))));
+      }, 250);
+    };
+  }
 
   // treasure: a faceted gem on the velvet, with a glow and a light beam
   gem = new THREE.Mesh(new THREE.IcosahedronGeometry(0.24, 0),
@@ -423,6 +610,7 @@ function build({ base, lid, keyGltf }) {
   glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(gc), transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
   glow.scale.set(1.6, 1.6, 1); gem.add(glow);
 }
+let checkRings = () => {};
 
 function openLid() {
   opened = true; gem.visible = true;
@@ -431,7 +619,6 @@ function openLid() {
   animate(glow.material, 'opacity', 0.85, 1.8);
   animate(gem.position, 'y', gem.position.y + 0.75, 2.2, null, easeInOut);
   setTimeout(() => sfx.chime(), 350);
-  // bring the open chest to face the camera
   goView(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.35, -0.35, 0)));
   setTimeout(showWin, 2600);
 }
@@ -504,7 +691,8 @@ canvas.addEventListener('pointerdown', (e) => {
   vel.set(0, 0, 0);
   down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 };
   // a lock sits just under the lid's lip: from above, the lip covers part of it, so reach a little further for locks
-  active = hitAt(e.clientX, e.clientY, (q) => !!q.drop, 0.6)?.part || hitAt(e.clientX, e.clientY)?.part || null;
+  // (only when nothing else is under the finger: a panel in front of an empty peg must still slide)
+  active = hitAt(e.clientX, e.clientY)?.part || hitAt(e.clientX, e.clientY, (q) => !!q.drop, 0.6)?.part || null;
   blockedOnce = false; lastTick = active?.value ?? 0;
   if (active?.type === 'slide') mode = 'slide';
   else if (active?.type === 'pick' && active.available()) mode = 'pick-wait';
@@ -574,37 +762,43 @@ function releaseSlide(p) {
   }
 }
 function onSlideOpen(p) {
-  if (p === strip && !solved.strip) { solved.strip = true; setTimeout(() => toast(t('dial.found')), 200); }
-  if (p === panel && !solved.panel) { solved.panel = true; setTimeout(() => toast(t('compartment')), 200); }
+  if (p.opened) return;
+  p.opened = true;
+  if (p.openMsg) setTimeout(() => toast(t(p.openMsg)), 200);
 }
 
-// carrying the key
+// carrying a loose object (key, gear) off the chest
 const carryPlane = new THREE.Plane(), carryHit = new V3();
+let carried = null;
 const edge = (x, y) => y > innerHeight - 140 || x < 40 || x > innerWidth - 40 || y < 40;
 function startCarry(x, y) {
+  carried = active; const o = carried.obj;
   sfx.pickup();
-  scene.attach(keyObj); keyObj.scale.set(1.15, 1.15, 1.15);
-  const wp = keyObj.getWorldPosition(new V3());
+  scene.attach(o); o.scale.multiplyScalar(1.15);
+  const wp = o.getWorldPosition(new V3());
   carryPlane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(new V3()).negate(), wp.add(new V3(0, 0, 0.8)));
   moveCarry(x, y);
 }
 function moveCarry(x, y) {
+  const o = carried.obj;
   ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
-  if (ray.ray.intersectPlane(carryPlane, carryHit)) keyObj.position.copy(carryHit);
-  keyObj.rotation.set(0.35, 0.25, 0.15);
+  if (ray.ray.intersectPlane(carryPlane, carryHit)) o.position.copy(carryHit);
+  o.rotation.set(0.35, 0.25, 0.15);
   const near = edge(x, y);
   document.querySelectorAll('.slot').forEach((s) => s.classList.toggle('glow', near && !s.classList.contains('full')));
 }
 function endCarry(x, y) {
   document.querySelectorAll('.slot').forEach((s) => s.classList.remove('glow'));
-  if (edge(x, y)) {
-    scene.remove(keyObj); keyObj.traverse((o) => (o.userData.part = null));
-    bag.push('key'); renderBag(); sfx.bag(); toast(t('bag.added'));
-    parts.splice(parts.indexOf(key), 1);
-  } else returnCarry();
+  if (!edge(x, y)) { returnCarry(); return; }
+  const p = carried; carried = null;
+  scene.remove(p.obj); p.obj.traverse((o) => (o.userData.part = null));
+  bag.push(p.item); renderBag(); sfx.bag(); toast(t('bag.' + p.item));
+  F.got.add(p.id);
+  parts.splice(parts.indexOf(p), 1);
 }
 function returnCarry() {
-  box.attach(keyObj); keyObj.position.copy(keyHome.p); keyObj.quaternion.copy(keyHome.q); keyObj.scale.copy(keyHome.s);
+  const p = carried; if (!p) return; carried = null;
+  const h = p.home; h.parent.attach(p.obj); p.obj.position.copy(h.p); p.obj.quaternion.copy(h.q); p.obj.scale.copy(h.s);
   sfx.wood(); toast(t('bag.howto'));
 }
 
@@ -630,23 +824,28 @@ document.querySelectorAll('.slot').forEach((slot) => {
 
 // ---------- hints ----------
 let hintsUsed = 0; const hintLevel = {};
-function hintFor(s) {
-  if (s === 1) return t(DIFF.code.length ? 'hint.1.code' : 'hint.1');
-  if (s === 4) return t(DIFF.realLockBehind ? 'hint.4.master' : 'hint.4');
-  return t('hint.' + s);
-}
-function stage() {
-  if (keyInserted) return 5;
-  if (bag.includes('key')) return 4;
-  if (panel.value > 0.6) return 3;
-  if (dialOn) return 2;
-  if (strip.value > 0.6) return 1;
-  return 0;
+const opened_ = (p) => !!p?.opened;
+const DONE = {
+  strip: () => opened_(strip), cover: () => opened_(P.cover), dial: () => F.got.has('dialSet'),
+  dial0: () => dials[0]?.pos === DIFF.code[0], dial1: () => dials[1]?.pos === DIFF.code[1], dial2: () => dials[2]?.pos === DIFF.code[2],
+  panelR: () => opened_(panel), gearA: () => F.got.has('gearA'), latch: () => F.latch || opened_(P.panelL), panelL: () => opened_(P.panelL),
+  peg1: () => F.peg1, peg2: () => F.peg2, crank: () => F.trainA, crankA: () => F.trainA, crankB: () => F.trainB,
+  backCover: () => opened_(P.backCover), lever0: () => levers[0]?.s === DIFF.levers?.[0], lever1: () => levers[1]?.s === DIFF.levers?.[1], lever2: () => levers[2]?.s === DIFF.levers?.[2],
+  drawer: () => opened_(P.drawer), gearB: () => F.got.has('gearB'), rings: () => F.ringsOpen, key: () => F.got.has('key'),
+  shutter: () => opened_(P.shutter), insert: () => keyInserted, turn: () => keyTurned,
+};
+const steps = () => STEPS[MODE];
+function stage() { return steps().find((id) => !DONE[id]()) || 'turn'; }
+function stepsDone() { return steps().filter((id) => DONE[id]()).length; }
+function hintFor(id) {
+  if (id === 'dial' && DIFF.code.length) return t('h.dial.code');
+  if (/^lever/.test(id)) return t('h.levers');
+  return t('h.' + id);
 }
 $('#hintBtn').addEventListener('click', () => {
   if (hintsUsed >= DIFF.hints) { $('#hintText').textContent = t('hint.none'); $('#hint').classList.remove('hidden'); return; }
   const s = stage(); const l = hintLevel[s] ?? 0;
-  $('#hintText').textContent = hintFor(s)[Math.min(l, 2)];
+  const lines = hintFor(s); $('#hintText').textContent = Array.isArray(lines) ? lines[Math.min(l, 2)] : lines;
   hintLevel[s] = l + 1; hintsUsed++;
   $('#hint').classList.remove('hidden');
 });
@@ -734,7 +933,7 @@ $('#nextBtn').addEventListener('click', (e) => { store.set('autostart', e.target
 function warmShaders() {
   try {
     const tmp = new THREE.Group(); tmp.position.set(0, -50, 0);
-    for (const g of [models.base, models.lid, models.keyGltf?.scene]) if (g) tmp.add(g.clone(true));
+    if (models.keyGltf) tmp.add(models.keyGltf.scene.clone(true));
     for (const m of Object.values(M)) if (m?.isMaterial) tmp.add(new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01), m));
     scene.add(tmp);
     const done = () => scene.remove(tmp);
@@ -744,10 +943,9 @@ function warmShaders() {
 
 // ---------- load ----------
 // progress: the manager counts every file (models and their textures); the bar glides toward it
-const manager = new THREE.LoadingManager();
-const EXPECTED_FILES = 12; // 3 models + 9 textures
+const EXPECTED_FILES = 9; // the key model + its 3 textures + 5 wood textures
 // the model files carry most of the weight: follow their bytes (sizes as shipped), then count the textures
-const MODEL_BYTES = { 'chest_base.gltf.json': 1205176, 'chest_lid.gltf.json': 868405, 'key.gltf.json': 450850 };
+const MODEL_BYTES = { 'key.gltf.json': 450850 };
 const gotBytes = {}; let filesFrac = 0;
 let loadTarget = 0, loadShown = 0, loadFailed = false;
 function updateTarget() {
@@ -771,10 +969,12 @@ const gltf = new GLTFLoader(manager);
 const loadGLB = (url) => new Promise((res) => gltf.load(url, (g) => res(g), (e) => { gotBytes[url.split('/').pop()] = e.loaded; updateTarget(); }, (e) => { console.error(url, e); window.__bootErr?.('Load failed: ' + url.split('/').pop() + ' — ' + (e?.message || e)); res(null); }));
 let models = null;
 window.__bbBooted = true;
-Promise.all(['assets/models/chest_base.gltf.json', 'assets/models/chest_lid.gltf.json', 'assets/models/key.gltf.json'].map(loadGLB)).then(([b, l, k]) => {
-  if (!b) { loadFailed = true; $('#loadMsg').textContent = t('load.failed'); return; }
-  models = { base: b.scene, lid: l?.scene || null, keyGltf: k };
-  for (const g of [b.scene, l?.scene, k?.scene]) g?.traverse((o) => { if (o.isMesh && !o.geometry.boundsTree) o.geometry.computeBoundsTree(); });
+// the chest is built in code; only the key is a model. Wait for the wood textures too.
+const texturesReady = new Promise((res) => { const prev = manager.onLoad; manager.onLoad = () => { prev?.(); res(); }; });
+Promise.all([loadGLB('assets/models/key.gltf.json'), texturesReady]).then(([k]) => {
+  if (!k) { loadFailed = true; $('#loadMsg').textContent = t('load.failed'); return; }
+  models = { keyGltf: k };
+  k.scene.traverse((o) => { if (o.isMesh && !o.geometry.boundsTree) o.geometry.computeBoundsTree(); });
   warmShaders();
   window.__bb.ready = true;
   const auto = store.get('autostart'); store.set('autostart', null);
@@ -783,9 +983,17 @@ Promise.all(['assets/models/chest_base.gltf.json', 'assets/models/chest_lid.gltf
 
 // ---------- loop ----------
 const clock = new THREE.Clock();
+let progT = 0, progN = -1;
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (started && !opened) { elapsed = (performance.now() - t0) / 1000; $('#timer').textContent = fmt(elapsed); }
+  if (started && (progT -= dt) < 0) {
+    progT = 0.2; const n = stepsDone(), total = steps().length;
+    if (n !== progN) {
+      if (n > progN && progN >= 0) { const el = $('#prog'); el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
+      progN = n; $('#progTxt').textContent = t('steps', { n, total }); $('#progFill').style.width = (100 * n / total) + '%';
+    }
+  }
   if (!started) view.tq.premultiply(tmpQ.setFromAxisAngle(tmpV.set(0, 1, 0), dt * 0.25));
   const sp = vel.length();
   if (mode !== 'rotate' && mode !== 'two' && sp > 0.02) {
@@ -815,4 +1023,4 @@ addEventListener('resize', () => {
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('dblclick', (e) => e.preventDefault());
 // debug hook for automated checks
-window.__bb = { hitsAt: (x, y) => { ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); return ray.intersectObject(box, true).slice(0, 6).map((h) => { const n = []; let o = h.object; while (o && o !== box) { n.push(o.name || o.type); o = o.parent; } return [n.join('<'), +h.distance.toFixed(3), !!h.object.userData.part]; }); }, hitAt: (x, y) => { const h = hitAt(x, y); return h ? (h.part ? (h.part === keyhole ? "keyhole" : h.part.type) : h.object?.name || "mesh") : null; }, get strip() { return strip; }, get panel() { return panel; }, get key() { return key; }, get keyhole() { return keyhole; }, stage: () => stage(), start: (m) => startGame(m), stopSpin: () => { vel.set(0, 0, 0); }, view, goView, viewTap, setView: (x, y) => { box.rotation.set(x, y, 0); goView(box.quaternion); }, get code() { return DIFF.code; }, get dials() { return dials.map((d) => d.pos); }, get dialObjs() { return dials.map((d) => d.obj); }, get dialOn() { return dialOn; }, box, camera };
+window.__bb = { hitsAt: (x, y) => { ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); return ray.intersectObject(box, true).slice(0, 6).map((h) => { const n = []; let o = h.object; while (o && o !== box) { n.push(o.name || o.type); o = o.parent; } return [n.join('<'), +h.distance.toFixed(3), !!h.object.userData.part]; }); }, hitAt: (x, y) => { const h = hitAt(x, y); return h ? (h.part ? (h.part === keyhole ? "keyhole" : h.part.type) : h.object?.name || "mesh") : null; }, get strip() { return strip; }, get panel() { return panel; }, get key() { return key; }, get keyhole() { return keyhole; }, stage: () => stage(), start: (m) => startGame(m), stopSpin: () => { vel.set(0, 0, 0); }, view, goView, viewTap, setView: (x, y) => { box.rotation.set(x, y, 0); goView(box.quaternion); }, get code() { return DIFF.code; }, get dials() { return dials.map((d) => d.pos); }, get dialObjs() { return dials.map((d) => d.obj); }, get dialOn() { return dialOn; }, box, camera, P, F, get levers() { return levers; }, get rings() { return rings; }, steps: () => steps(), done: (id) => DONE[id](), stepsDone: () => stepsDone(), get mode() { return MODE; } };
