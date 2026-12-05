@@ -12,6 +12,7 @@ server {
 
   # what the gate page itself needs
   location = /gate.html { add_header Cache-Control "no-store"; }
+  location = /aide.html { add_header Cache-Control "no-cache"; }
   location = /assets/bg.jpg { }
   location = /manifest.webmanifest { }
   location /icons/ { }

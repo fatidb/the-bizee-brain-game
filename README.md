@@ -26,6 +26,7 @@ English and French. The first visit follows the phone's language; the EN / FR sw
 ```
 index.html, manifest.webmanifest   page and home-screen app settings
 gate.html                          access code page (private test)
+aide.html                          how to add the game to the home screen (Android, iPhone), open without the code
 src/main.js, src/style.css         the game (plain ES modules, no build step)
 src/i18n.js                        English and French texts
 assets/                            textures, models (glTF JSON), films

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0907">
+<meta name="robots" content="noindex">
+<link rel="apple-touch-icon" href="/icons/icon-180.png">
+<title>Bizzee Brain · Aide</title>
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; background: #0d0907; color: #f3e6cf; font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif; }
+#bg { position: fixed; inset: -40px; background: #0d0907 url(/assets/bg.jpg) center 30% / cover no-repeat; filter: blur(18px) brightness(.45); }
+main { position: relative; max-width: 460px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 24px) 18px calc(env(safe-area-inset-bottom) + 30px); }
+.brand { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+.brand img { width: 56px; height: 56px; border-radius: 13px; box-shadow: 0 6px 18px #000a; }
+.brand b { font-size: 26px; letter-spacing: 4px; color: #e7c27a; }
+#lang { margin-left: auto; display: flex; padding: 3px; border-radius: 999px; background: #120c08b3; border: 1px solid #e7c27a55; }
+#lang button { padding: 6px 11px; border: 0; border-radius: 999px; background: transparent; color: #e7c27a; font: 600 12px/1 inherit; letter-spacing: 2px; }
+#lang button.on { background: linear-gradient(#c9a04a, #8a6626); color: #1a1008; }
+.tabs { display: flex; gap: 8px; margin: 6px 0 14px; }
+.tabs button { flex: 1; padding: 12px; border-radius: 12px; border: 1px solid #e7c27a55; background: #1a120ccc; color: #f3e6cf; font: 600 15px/1 inherit; }
+.tabs button.on { border-color: #e7c27a; background: linear-gradient(#c9a04a, #8a6626); color: #1a1008; }
+.card { background: linear-gradient(145deg, #2a1c11ee, #150e09f2); border: 1px solid #e7c27a44; border-radius: 16px; padding: 18px; box-shadow: 0 20px 40px #0008; }
+ol { margin: 0; padding-left: 22px; } li { margin: 0 0 12px; line-height: 1.45; font-size: 15px; } li:last-child { margin: 0; }
+li b { color: #e7c27a; }
+.note { margin: 14px 2px 0; font-size: 13px; opacity: .7; line-height: 1.4; }
+a.go { display: block; margin-top: 18px; padding: 15px; border-radius: 999px; text-align: center; text-decoration: none; background: linear-gradient(#c9a04a, #8a6626); color: #1a1008; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; font-size: 14px; }
+</style>
+</head>
+<body>
+<div id="bg"></div>
+<main>
+  <div class="brand"><img src="/icons/icon-180.png" alt=""><b>BIZZEE<br>BRAIN</b>
+    <div id="lang"><button data-l="fr">FR</button><button data-l="en">EN</button></div></div>
+  <div class="tabs"><button data-os="android">Android</button><button data-os="ios">iPhone</button></div>
+  <div class="card"><ol id="steps"></ol></div>
+  <p class="note" data-t="note"></p>
+  <a class="go" href="/" data-t="go"></a>
+</main>
+<script>
+(function () {
+  var T = {
+    fr: {
+      android: ['Ouvre le lien du jeu dans <b>Chrome</b>.', 'Tape le <b>code d’accès</b> qu’on t’a donné, puis <b>Ouvrir</b>.', 'Touche le menu <b>⋮</b> en haut à droite.', 'Choisis <b>Ajouter à l’écran d’accueil</b>, puis <b>Ajouter</b>.', 'L’icône <b>Bizzee Brain</b> est avec tes applis : joue depuis l’icône.'],
+      ios: ['Ouvre le lien du jeu dans <b>Safari</b>.', 'Tape le <b>code d’accès</b> qu’on t’a donné, puis <b>Ouvrir</b>.', 'Touche le bouton <b>Partager</b> (le carré avec la flèche vers le haut).', 'Descends et choisis <b>Sur l’écran d’accueil</b>, puis <b>Ajouter</b>.', 'L’icône <b>Bizzee Brain</b> est avec tes applis : joue depuis l’icône.'],
+      note: 'Le code n’est demandé qu’une fois. Commence par Apprenti, puis Artisan, et Maître si tu oses.', go: 'Ouvrir le jeu'
+    },
+    en: {
+      android: ['Open the game link in <b>Chrome</b>.', 'Enter the <b>access code</b> you were given, then <b>Unlock</b>.', 'Tap the <b>⋮</b> menu at the top right.', 'Choose <b>Add to Home screen</b>, then <b>Add</b>.', 'The <b>Bizzee Brain</b> icon is with your apps: play from the icon.'],
+      ios: ['Open the game link in <b>Safari</b>.', 'Enter the <b>access code</b> you were given, then <b>Unlock</b>.', 'Tap the <b>Share</b> button (the square with the arrow pointing up).', 'Scroll down and choose <b>Add to Home Screen</b>, then <b>Add</b>.', 'The <b>Bizzee Brain</b> icon is with your apps: play from the icon.'],
+      note: 'The code is only asked once. Start with Apprentice, then Craftsman, and Master if you dare.', go: 'Open the game'
+    }
+  };
+  var lang, os = /iphone|ipad|ipod/i.test(navigator.userAgent) ? 'ios' : 'android';
+  try { lang = localStorage.getItem('bb.lang'); } catch (e) {}
+  if (!T[lang]) lang = (navigator.language || 'fr').toLowerCase().indexOf('en') === 0 ? 'en' : 'fr';
+  function render() {
+    document.documentElement.lang = lang;
+    document.getElementById('steps').innerHTML = T[lang][os].map(function (s) { return '<li>' + s + '</li>'; }).join('');
+    document.querySelectorAll('[data-t]').forEach(function (el) { el.textContent = T[lang][el.getAttribute('data-t')]; });
+    document.querySelectorAll('[data-l]').forEach(function (b) { b.className = b.getAttribute('data-l') === lang ? 'on' : ''; });
+    document.querySelectorAll('[data-os]').forEach(function (b) { b.className = b.getAttribute('data-os') === os ? 'on' : ''; });
+  }
+  document.querySelectorAll('[data-l]').forEach(function (b) { b.onclick = function () { lang = b.getAttribute('data-l'); try { localStorage.setItem('bb.lang', lang); } catch (e) {} render(); }; });
+  document.querySelectorAll('[data-os]').forEach(function (b) { b.onclick = function () { os = b.getAttribute('data-os'); render(); }; });
+  render();
+})();
+</script>
+</body>
+</html>
