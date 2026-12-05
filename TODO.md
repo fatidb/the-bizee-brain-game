@@ -22,4 +22,4 @@
 - [ ] Maybe a menu font and colours to match the plywood look.
 - [ ] Check two-finger turning and twisting on a real iPhone, tune the speed.
 - [ ] Next puzzles: combination padlock, binary lever safe, marble maze box, nested chests.
-- [ ] A domain with https once the game is good.
+- [ ] A domain with https once the game is good (plan: `deploy/HTTPS.md`).
