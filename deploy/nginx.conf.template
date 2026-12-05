@@ -21,6 +21,13 @@ server {
   location ~ ^/(deploy|tests)/ { return 404; }
   location ~ /\. { return 404; }
 
+  # code and page files: always check for a newer version (phones otherwise keep old copies)
+  location ~* \.(js|css|html|json)$ {
+    if ($bb_ok = 0) { rewrite ^ /gate.html last; }
+    add_header Cache-Control "no-cache";
+    try_files $uri =404;
+  }
+
   location / {
     if ($bb_ok = 0) { rewrite ^ /gate.html last; }
     try_files $uri $uri/ =404;

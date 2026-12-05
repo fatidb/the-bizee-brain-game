@@ -30,7 +30,7 @@ src/main.js, src/style.css         the game (plain ES modules, no build step)
 src/i18n.js                        English and French texts
 assets/                            textures, models (glTF JSON), films
 icons/                             home-screen icons
-vendor/three/                      Three.js r170 and the three add-ons used (MIT)
+vendor/                            Three.js r170 + three add-ons, three-mesh-bvh 0.8.3 (all MIT)
 tests/                             headless playthroughs (Playwright)
 TODO.md                            what comes next
 deploy/docker-compose.yml          VPS deploy

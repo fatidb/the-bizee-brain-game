@@ -104,3 +104,14 @@ button.ghost { background: transparent !important; color: #e7c27a !important; }
 #langPick button { border: 0; background: transparent; color: #e7c27a; font-size: 12px; font-weight: 700; letter-spacing: 2px;
   padding: 7px 12px; border-radius: 999px; }
 #langPick button.on { background: linear-gradient(#c9a04a, #8a6626); color: #1a1008; }
+/* mode buttons: press in under the finger, flash on launch */
+.mode { position: relative; overflow: hidden; transition: transform .14s cubic-bezier(.3,1.5,.5,1), box-shadow .14s ease, filter .14s ease, opacity .3s ease;
+  box-shadow: 0 5px 0 #00000070, 0 12px 26px #0007; }
+.mode.pressed { transform: translateY(4px) scale(.975); box-shadow: 0 1px 0 #00000070, 0 4px 10px #0007; filter: brightness(1.15); }
+.mode.go { transform: scale(1.03); filter: brightness(1.2); box-shadow: 0 0 0 2px #ffe3a3, 0 0 30px #e7c27aaa; }
+.mode.go::after { content: ""; position: absolute; inset: 0; pointer-events: none; transform: translateX(-110%);
+  background: linear-gradient(105deg, transparent 30%, #ffffffaa 50%, transparent 70%); animation: sweep .45s ease-out forwards; }
+@keyframes sweep { to { transform: translateX(110%); } }
+#modes.launch .mode:not(.go) { opacity: .25; transform: scale(.97); }
+#start { transition: opacity .45s ease; }
+#start.leaving { opacity: 0; pointer-events: none; }

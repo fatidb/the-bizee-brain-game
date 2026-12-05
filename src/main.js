@@ -6,6 +6,11 @@ import * as THREE from '../vendor/three/three.module.min.js';
 import { RoomEnvironment } from '../vendor/three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
 import { t, setLang, applyStatic, hintsText } from './i18n.js';
+import { computeBoundsTree, acceleratedRaycast } from '../vendor/three-mesh-bvh/index.module.js';
+
+// The chest models are dense: index their triangles once so every ray (placing parts, every touch) is instant.
+THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;
+THREE.Mesh.prototype.raycast = acceleratedRaycast;
 
 const $ = (s) => document.querySelector(s);
 const V3 = THREE.Vector3;
@@ -659,14 +664,19 @@ function renderModes() {
   });
 }
 let step = '';
+// what has to happen inside the tap itself (iOS only allows sound, video and fullscreen from a gesture)
+function unlockMedia(mode) {
+  try { actx().resume?.(); } catch (_) { /* sound is optional */ }
+  // unlock the win video for sound on iOS: it must first be played inside a tap
+  try { winVid.src = DIFFS[mode].video; winVid.muted = false; const p = winVid.play(); p?.then?.(() => { winVid.pause(); winVid.currentTime = 0; }).catch?.(() => {}); } catch (_) { /* optional */ }
+  const el = document.documentElement;
+  try { const r = (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el); r?.catch?.(() => {}); } catch (_) { /* iOS Safari */ }
+}
 function startGame(mode) {
   step = 'mode'; MODE = mode; DIFF = DIFFS[mode];
-  step = 'menu'; $('#start').classList.add('hidden'); $('#hud').classList.remove('hidden'); $('#bag').classList.remove('hidden');
-  step = 'audio'; try { actx().resume?.(); } catch (_) { /* sound is optional */ }
-  // unlock the win video for sound on iOS: it must first be played inside a tap
-  step = 'video'; try { winVid.src = DIFF.video; winVid.muted = false; const p = winVid.play(); p?.then?.(() => { winVid.pause(); winVid.currentTime = 0; }).catch?.(() => {}); } catch (_) { /* optional */ }
-  step = 'fullscreen'; const el = document.documentElement;
-  try { const r = (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el); r?.catch?.(() => {}); } catch (_) { /* iOS Safari */ }
+  if (!winVid.src.endsWith(DIFF.video)) winVid.src = DIFF.video; // started without a tap (next-difficulty button)
+  step = 'menu'; $('#start').classList.add('leaving'); setTimeout(() => $('#start').classList.add('hidden'), 450);
+  $('#hud').classList.remove('hidden'); $('#bag').classList.remove('hidden');
   step = 'build'; build(models);
   step = 'scene'; box.quaternion.setFromEuler(new THREE.Euler(0.3, -0.6, 0)); goView(HOME);
   try { $('#introVid').pause(); } catch (_) { /* optional */ }
@@ -679,9 +689,23 @@ function startGame(mode) {
 }
 applyStatic();
 document.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', () => { setLang(b.dataset.lang); renderModes(); }));
+// mode buttons press in under the finger, flash, then the menu fades into the game
+let launching = false;
+document.querySelectorAll('.mode').forEach((b) => {
+  const up = () => b.classList.remove('pressed');
+  b.addEventListener('pointerdown', () => { if (!launching) { b.classList.add('pressed'); try { sfx.tick(); } catch (_) { /* optional */ } } });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => b.addEventListener(ev, up));
+});
 document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => {
   if (!models) { toast(t('still.loading')); return; }
+  if (launching) return;
+  launching = true;
+  unlockMedia(b.dataset.mode);
+  b.classList.add('go'); $('#modes').classList.add('launch');
+  try { sfx.clack(); } catch (_) { /* optional */ }
+  setTimeout(() => {
   try { startGame(b.dataset.mode); } catch (e) { console.error(e); window.__bootErr?.('Start failed at ' + step + ': ' + (e?.message || e) + (e?.stack ? '\n' + String(e.stack).split('\n').slice(0, 3).join('\n') : '')); }
+  }, 280);
 }));
 renderModes();
 function showWin() {
@@ -705,6 +729,18 @@ function showWin() {
 }
 $('#againBtn').addEventListener('click', () => { location.hash = ''; location.reload(); });
 $('#nextBtn').addEventListener('click', (e) => { store.set('autostart', e.target.dataset.next); location.reload(); });
+
+// compile the chest's shaders while the player reads the menu, so the first frame of a game is quick
+function warmShaders() {
+  try {
+    const tmp = new THREE.Group(); tmp.position.set(0, -50, 0);
+    for (const g of [models.base, models.lid, models.keyGltf?.scene]) if (g) tmp.add(g.clone(true));
+    for (const m of Object.values(M)) if (m?.isMaterial) tmp.add(new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.01, 0.01), m));
+    scene.add(tmp);
+    const done = () => scene.remove(tmp);
+    (renderer.compileAsync ? renderer.compileAsync(scene, camera) : Promise.resolve(renderer.compile(scene, camera))).then(done, done);
+  } catch (e) { console.warn('shader warm-up skipped', e); }
+}
 
 // ---------- load ----------
 // progress: the manager counts every file (models and their textures); the bar glides toward it
@@ -738,6 +774,8 @@ window.__bbBooted = true;
 Promise.all(['assets/models/chest_base.gltf.json', 'assets/models/chest_lid.gltf.json', 'assets/models/key.gltf.json'].map(loadGLB)).then(([b, l, k]) => {
   if (!b) { loadFailed = true; $('#loadMsg').textContent = t('load.failed'); return; }
   models = { base: b.scene, lid: l?.scene || null, keyGltf: k };
+  for (const g of [b.scene, l?.scene, k?.scene]) g?.traverse((o) => { if (o.isMesh && !o.geometry.boundsTree) o.geometry.computeBoundsTree(); });
+  warmShaders();
   window.__bb.ready = true;
   const auto = store.get('autostart'); store.set('autostart', null);
   if (auto && DIFFS[auto]) startGame(auto);
