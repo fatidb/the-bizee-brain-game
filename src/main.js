@@ -647,7 +647,10 @@ function startGame(mode) {
   const st = { t: 0 }; const tw = animate(st, 't', 1, 1.1, null, easeInOut); tw.onStep = () => box.quaternion.slerpQuaternions(q0, q1, st.t);
   setTimeout(() => toast(DIFF.realLockBehind ? 'Master mode. No hints. Nothing is what it seems.' : 'Open the chest.'), 900);
 }
-document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => { if (models) startGame(b.dataset.mode); }));
+document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => {
+  if (!models) { toast('Still loading the chest…'); return; }
+  try { startGame(b.dataset.mode); } catch (e) { console.error(e); window.__bootErr?.('Start failed: ' + (e?.message || e) + (e?.stack ? '\n' + String(e.stack).split('\n').slice(0, 3).join('\n') : '')); }
+}));
 renderModes();
 function showWin() {
   const wrap = $('#winVideo');
