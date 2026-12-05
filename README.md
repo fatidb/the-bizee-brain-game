@@ -35,6 +35,7 @@ vendor/                            Three.js r170 + three add-ons, three-mesh-bvh
 tests/                             headless playthroughs (Playwright)
 TODO.md                            what comes next
 deploy/docker-compose.yml          VPS deploy
+deploy/HTTPS.md                    domain + https plan (Caddy)
 ```
 
 ## Run locally
