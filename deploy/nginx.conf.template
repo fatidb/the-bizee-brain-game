@@ -1,0 +1,28 @@
+# Bizee Brain behind an access gate. __GATE_HASH__ is replaced at start with the BB_GATE_HASH
+# environment value (set on the VPS only): sha256("bizee-brain:" + lowercase code).
+map_hash_bucket_size 128;
+map $cookie_bbkey $bb_ok { default 0; "__GATE_HASH__" 1; }
+
+server {
+  listen 80;
+  root /site/html;
+  index index.html;
+  gzip on; gzip_min_length 1024;
+  gzip_types application/json application/javascript text/css application/manifest+json;
+
+  # what the gate page itself needs
+  location = /gate.html { add_header Cache-Control "no-store"; }
+  location = /assets/bg.jpg { }
+  location = /manifest.webmanifest { }
+  location /icons/ { }
+  location = /__gate_check { add_header Cache-Control "no-store"; if ($bb_ok = 0) { return 401; } return 204; }
+
+  # repo housekeeping is never served
+  location ~ ^/(deploy|tests)/ { return 404; }
+  location ~ /\. { return 404; }
+
+  location / {
+    if ($bb_ok = 0) { rewrite ^ /gate.html last; }
+    try_files $uri $uri/ =404;
+  }
+}

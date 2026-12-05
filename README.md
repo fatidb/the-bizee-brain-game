@@ -1,4 +1,4 @@
-# Bizee Brain
+# Bizzee Brain
 
 Realistic 3D mechanical puzzle boxes for the phone (Three.js, no build step).
 
@@ -19,10 +19,15 @@ Realistic 3D mechanical puzzle boxes for the phone (Three.js, no build step).
 
 Best times are kept per difficulty in the browser. Intro and win films were made with Higgsfield (Seedance 2.0).
 
+## Languages
+English and French. The first visit follows the phone's language; the EN / FR switch on the start screen changes it. Texts live in `src/i18n.js`.
+
 ## Project layout
 ```
 index.html, manifest.webmanifest   page and home-screen app settings
+gate.html                          access code page (private test)
 src/main.js, src/style.css         the game (plain ES modules, no build step)
+src/i18n.js                        English and French texts
 assets/                            textures, models (glTF JSON), films
 icons/                             home-screen icons
 vendor/three/                      Three.js r170 and the three add-ons used (MIT)
@@ -41,6 +46,9 @@ Serve the folder on port 8099 (`python3 -m http.server 8099`), then run with Nod
 - `node tests/master.test.js`: Master mode, fake front lock, real back lock
 - `node tests/mobile-start.test.js`: emulated iPhone on a plain-http address, the menu starts a game
 - `node tests/view.test.js`: free rotation and the triple-tap face / start view
+- `BB_URL=<gated address> BB_CODE=<code> node tests/gate.test.js`: the access gate
 
 ## Deploy
 `deploy/docker-compose.yml` runs on the VPS as the Docker project `bizee-brain` (port 8781). Restarting the project pulls the latest `main`.
+
+While the game is in private test, nginx (`deploy/nginx.conf.template`) only serves the game to visitors who entered the access code on `gate.html`. The code is not in this repository: the VPS project's environment holds `BB_GATE_HASH`, the SHA-256 of `bizee-brain:` followed by the code in lower case (`printf 'bizee-brain:%s' "$CODE" | sha256sum`). Without it the site stays closed.

@@ -6,13 +6,13 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Bizee Brain">
+<meta name="apple-mobile-web-app-title" content="Bizzee Brain">
 <meta name="theme-color" content="#0d0907">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" href="icons/icon-192.png">
-<title>Bizee Brain</title>
-<link rel="stylesheet" href="src/style.css?v=3">
+<title>Bizzee Brain</title>
+<link rel="stylesheet" href="src/style.css?v=5">
 <script>
 // Shows any startup error on screen, so a phone user can report it.
 (function () {
@@ -44,38 +44,42 @@
 <div id="ghost"></div>
 
 <div id="start" class="screen">
+  <div id="langPick" role="group" aria-label="Language"><button data-lang="en">EN</button><button data-lang="fr">FR</button></div>
   <video id="introVid" src="assets/video/intro.mp4" poster="assets/video/intro_poster.jpg" autoplay muted loop playsinline preload="auto"></video>
   <div class="startInner">
-    <div class="brand">BIZEE<br>BRAIN</div>
-    <div class="sub">Puzzle 01 — The Clockmaker's Chest</div>
+    <div class="brand">BIZZEE<br>BRAIN</div>
+    <div class="sub" data-i18n="title.sub">Puzzle 01 — The Clockmaker's Chest</div>
     <ul class="how">
-      <li><b>Swipe or two fingers</b> turn the chest · pinch to zoom</li>
-      <li><b>Triple tap</b> to face a side · again to go back</li>
-      <li><b>One finger</b> slides a part along its groove</li>
-      <li><b>Tap</b> to press, turn or switch</li>
-      <li><b>Drag an object off the screen</b> to keep it</li>
+      <li data-i18n-html="how.turn"><b>Swipe or two fingers</b> turn the chest · pinch to zoom</li>
+      <li data-i18n-html="how.face"><b>Triple tap</b> to face a side · again to go back</li>
+      <li data-i18n-html="how.slide"><b>One finger</b> slides a part along its groove</li>
+      <li data-i18n-html="how.tap"><b>Tap</b> to press, turn or switch</li>
+      <li data-i18n-html="how.keep"><b>Drag an object off the screen</b> to keep it</li>
     </ul>
-    <div id="modes">
-      <button class="mode" data-mode="apprentice" data-blurb="Unlimited hints"><span class="name">Apprentice</span><span class="best"></span></button>
-      <button class="mode" data-mode="craftsman" data-blurb="A code · 3 hints"><span class="name">Craftsman</span><span class="best"></span></button>
-      <button class="mode" data-mode="master" data-blurb="3 dials · no hints · a trap"><span class="name">Master</span><span class="best"></span></button>
+    <div id="modes" class="loading">
+      <button class="mode" data-mode="apprentice" data-blurb="Unlimited hints"><span class="name" data-i18n="mode.apprentice">Apprentice</span><span class="best"></span></button>
+      <button class="mode" data-mode="craftsman" data-blurb="A code · 3 hints"><span class="name" data-i18n="mode.craftsman">Craftsman</span><span class="best"></span></button>
+      <button class="mode" data-mode="master" data-blurb="3 dials · no hints · a trap"><span class="name" data-i18n="mode.master">Master</span><span class="best"></span></button>
     </div>
-    <div class="loadingNote">Loading the workshop…</div>
+    <div class="loadWrap" aria-live="polite">
+      <div class="loadBar"><i id="loadFill"></i></div>
+      <div class="loadTxt"><span class="gear">⚙</span><span id="loadMsg">Opening the workshop</span><b id="loadPct">0%</b></div>
+    </div>
   </div>
 </div>
 
 <div id="winVideo" class="hidden">
   <video id="winVid" playsinline preload="auto"></video>
-  <button id="skipVid">Skip</button>
+  <button id="skipVid" data-i18n="skip">Skip</button>
 </div>
 
 <div id="win" class="screen hidden">
   <div id="winTitle" class="brand small">SOLVED</div>
   <div id="winStats" class="sub"></div>
   <button id="nextBtn" class="hidden"></button>
-  <button id="againBtn" class="ghost">Main menu</button>
+  <button id="againBtn" class="ghost" data-i18n="menu">Main menu</button>
 </div>
 
-<script type="module" src="src/main.js?v=3"></script>
+<script type="module" src="src/main.js?v=5"></script>
 </body>
 </html>

@@ -1,6 +1,8 @@
 # VPS deploy (Hostinger Docker Manager, project "bizee-brain", port 8781).
 # "fetch" clones the repo into a volume and keeps the current files if the clone fails;
-# "web" serves them with nginx. Redeploy = restart the project (the repo must be readable).
+# "web" serves them with nginx behind the access gate (deploy/nginx.conf.template).
+# Set BB_GATE_HASH in the project's environment on the VPS: sha256("bizee-brain:" + lowercase code).
+# Without it the site stays closed. Redeploy = restart the project (the repo must be readable).
 services:
   fetch:
     image: alpine/git:latest
@@ -19,13 +21,21 @@ services:
     restart: "no"
   web:
     image: nginx:alpine
+    depends_on:
+      fetch: { condition: service_completed_successfully }
     ports: ["8781:80"]
     volumes: [site:/site:ro]
+    environment:
+      BB_GATE_HASH: ${BB_GATE_HASH:-}
     entrypoint: ["/bin/sh", "-c"]
     command:
       - >
-        sed -i 's#/usr/share/nginx/html#/site/html#' /etc/nginx/conf.d/default.conf &&
-        printf 'gzip on;\ngzip_types application/json application/javascript text/css application/manifest+json;\ngzip_min_length 1024;\n' > /etc/nginx/conf.d/gzip.conf &&
+        H="$$BB_GATE_HASH"; case "$$H" in [0-9a-f][0-9a-f]*) ;; *) H=closed-no-hash-set ;; esac;
+        if [ -f /site/html/deploy/nginx.conf.template ]; then
+          sed "s/__GATE_HASH__/$$H/" /site/html/deploy/nginx.conf.template > /etc/nginx/conf.d/default.conf;
+        else
+          printf 'server { listen 80; return 503; }\n' > /etc/nginx/conf.d/default.conf;
+        fi &&
         exec nginx -g 'daemon off;'
     restart: unless-stopped
 volumes:

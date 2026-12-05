@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Bizzee Brain">
+<meta name="theme-color" content="#0d0907">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/icon-180.png">
+<title>Bizzee Brain · Private workshop</title>
+<style>
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0907; color: #f3e6cf;
+  font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif; }
+#bg { position: fixed; inset: -40px; background: #0d0907 url(/assets/bg.jpg) center 30% / cover no-repeat;
+  filter: blur(18px) brightness(.55) saturate(1.1); transform: scale(1.08); }
+#shade { position: fixed; inset: 0; background: radial-gradient(ellipse 80% 60% at 50% 45%, transparent 30%, #000c 100%); }
+main { position: relative; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 22px; padding: calc(env(safe-area-inset-top) + 20px) 22px calc(env(safe-area-inset-bottom) + 20px); text-align: center; }
+.brand { font-size: 46px; line-height: .95; font-weight: 800; letter-spacing: 6px; color: #e7c27a; text-shadow: 0 2px 0 #6b4a17, 0 10px 30px #000; }
+/* the lock plate */
+.plate { width: min(88vw, 360px); padding: 26px 22px 22px; border-radius: 18px; position: relative;
+  background: linear-gradient(145deg, #2a1c11ee, #150e09f2); border: 1px solid #e7c27a66;
+  box-shadow: 0 30px 60px #000a, inset 0 1px 0 #ffffff14; }
+.plate::before, .plate::after { content: ""; position: absolute; top: 12px; width: 8px; height: 8px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ffe7a6, #8a6626); box-shadow: 0 1px 2px #000; }
+.plate::before { left: 12px; } .plate::after { right: 12px; }
+.keyhole { width: 46px; height: 64px; margin: 0 auto 14px; position: relative; transition: transform .6s cubic-bezier(.3,1.6,.5,1); }
+.keyhole i { position: absolute; left: 50%; top: 4px; width: 26px; height: 26px; margin-left: -13px; border-radius: 50%; background: #0a0604;
+  box-shadow: 0 0 0 4px #b8913f, 0 0 0 6px #6b4a17, 0 0 18px #e7c27a55; }
+.keyhole b { position: absolute; left: 50%; top: 22px; width: 14px; height: 36px; margin-left: -7px; background: #0a0604;
+  clip-path: polygon(30% 0, 70% 0, 100% 100%, 0 100%); }
+.open .keyhole { transform: rotate(90deg) scale(1.1); }
+h1 { margin: 0 0 6px; font-size: 15px; letter-spacing: 4px; text-transform: uppercase; color: #e7c27a; }
+p { margin: 0 0 18px; font-size: 14px; line-height: 1.45; opacity: .78; }
+input { width: 100%; padding: 14px 12px; border-radius: 12px; border: 1px solid #e7c27a55; background: #0a0705;
+  color: #ffe3a3; font: 600 22px/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 6px; text-align: center; outline: none;
+  box-shadow: inset 0 2px 8px #000c; }
+input:focus { border-color: #e7c27a; box-shadow: inset 0 2px 8px #000c, 0 0 0 3px #e7c27a33; }
+button { width: 100%; margin-top: 12px; padding: 14px; border-radius: 999px; border: 1px solid #e7c27a; cursor: pointer;
+  background: linear-gradient(#c9a04a, #8a6626); color: #1a1008; font: 700 15px/1 inherit; letter-spacing: 3px; text-transform: uppercase; }
+button:disabled { opacity: .6; }
+#msg { min-height: 20px; margin-top: 12px; font-size: 13px; color: #ff9e8a; }
+.shake { animation: shake .45s; }
+@keyframes shake { 20%, 60% { transform: translateX(-9px); } 40%, 80% { transform: translateX(9px); } }
+.open .plate { box-shadow: 0 30px 60px #000a, 0 0 60px #e7c27a66; transition: box-shadow .6s; }
+#lang { position: absolute; top: calc(env(safe-area-inset-top) + 14px); right: 14px; display: flex; padding: 3px; border-radius: 999px;
+  background: #120c08b3; border: 1px solid #e7c27a55; }
+#lang button { width: auto; margin: 0; padding: 7px 12px; border: 0; background: transparent; color: #e7c27a; font-size: 12px; letter-spacing: 2px; }
+#lang button.on { background: linear-gradient(#c9a04a, #8a6626); color: #1a1008; }
+</style>
+</head>
+<body>
+<div id="bg"></div><div id="shade"></div>
+<main>
+  <div id="lang"><button data-l="en">EN</button><button data-l="fr">FR</button></div>
+  <div class="brand">BIZZEE<br>BRAIN</div>
+  <form class="plate" id="f" autocomplete="off">
+    <div class="keyhole"><i></i><b></b></div>
+    <h1 data-t="title"></h1>
+    <p data-t="text"></p>
+    <input id="code" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-label="code">
+    <button id="go" type="submit" data-t="go"></button>
+    <div id="msg" role="status"></div>
+  </form>
+</main>
+<script>
+// Access gate while the game is in private test. The code itself is never stored here:
+// the page sends its hash as a cookie and the server checks it.
+(function () {
+  var T = {
+    en: { title: 'Private workshop', text: 'Bizzee Brain is in private test. Enter your access code to open the door.', go: 'Unlock', bad: 'That key does not fit. Try again.', net: 'No connection. Try again.' },
+    fr: { title: 'Atelier privé', text: 'Bizzee Brain est en test privé. Entre ton code d’accès pour ouvrir la porte.', go: 'Ouvrir', bad: 'Cette clé ne rentre pas. Réessaie.', net: 'Pas de connexion. Réessaie.' }
+  };
+  var lang;
+  try { lang = localStorage.getItem('bb.lang'); } catch (e) {}
+  if (!T[lang]) lang = (navigator.language || 'en').toLowerCase().indexOf('fr') === 0 ? 'fr' : 'en';
+  function apply() {
+    document.documentElement.lang = lang;
+    document.querySelectorAll('[data-t]').forEach(function (el) { el.textContent = T[lang][el.getAttribute('data-t')]; });
+    document.querySelectorAll('[data-l]').forEach(function (b) { b.className = b.getAttribute('data-l') === lang ? 'on' : ''; });
+  }
+  document.querySelectorAll('[data-l]').forEach(function (b) {
+    b.addEventListener('click', function () { lang = b.getAttribute('data-l'); try { localStorage.setItem('bb.lang', lang); } catch (e) {} apply(); });
+  });
+  apply();
+
+  // SHA-256 (plain http has no crypto.subtle)
+  function sha256(str) {
+    var K = [], H = [], i, j;
+    function frac(x) { return ((x - Math.floor(x)) * 4294967296) | 0; }
+    for (var n = 2, c = 0; c < 64; n++) {
+      for (j = 2; j * j <= n; j++) if (n % j === 0) break;
+      if (j * j > n) { if (c < 8) H[c] = frac(Math.pow(n, 1 / 2)); K[c++] = frac(Math.pow(n, 1 / 3)); }
+    }
+    var bytes = unescape(encodeURIComponent(str)), l = bytes.length, words = [];
+    for (i = 0; i < l; i++) words[i >> 2] |= bytes.charCodeAt(i) << (24 - (i % 4) * 8);
+    words[l >> 2] |= 0x80 << (24 - (l % 4) * 8);
+    words[(((l + 8) >> 6) << 4) + 15] = l * 8;
+    for (i = 0; i < words.length; i += 16) {
+      var w = [], a = H[0], b = H[1], c2 = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+      for (j = 0; j < 64; j++) {
+        if (j < 16) w[j] = words[i + j] | 0;
+        else {
+          var x = w[j - 15], y = w[j - 2];
+          var s0 = ((x >>> 7) | (x << 25)) ^ ((x >>> 18) | (x << 14)) ^ (x >>> 3);
+          var s1 = ((y >>> 17) | (y << 15)) ^ ((y >>> 19) | (y << 13)) ^ (y >>> 10);
+          w[j] = (w[j - 16] + s0 + w[j - 7] + s1) | 0;
+        }
+        var S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+        var t1 = (h + S1 + ((e & f) ^ (~e & g)) + K[j] + w[j]) | 0;
+        var S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+        var t2 = (S0 + ((a & b) ^ (a & c2) ^ (b & c2))) | 0;
+        h = g; g = f; f = e; e = (d + t1) | 0; d = c2; c2 = b; b = a; a = (t1 + t2) | 0;
+      }
+      H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c2) | 0; H[3] = (H[3] + d) | 0;
+      H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+    }
+    return H.map(function (v) { return ('00000000' + (v >>> 0).toString(16)).slice(-8); }).join('');
+  }
+
+  var form = document.getElementById('f'), input = document.getElementById('code'), btn = document.getElementById('go'), msg = document.getElementById('msg');
+  form.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var code = input.value.trim().toLowerCase();
+    if (!code) { input.focus(); return; }
+    btn.disabled = true; msg.textContent = '';
+    document.cookie = 'bbkey=' + sha256('bizee-brain:' + code) + '; Max-Age=31536000; Path=/; SameSite=Lax';
+    fetch('/__gate_check', { cache: 'no-store', credentials: 'same-origin' }).then(function (r) {
+      if (r.status === 204) {
+        document.body.classList.add('open');
+        setTimeout(function () { location.replace('/'); }, 700);
+        return;
+      }
+      document.cookie = 'bbkey=; Max-Age=0; Path=/';
+      btn.disabled = false; msg.textContent = T[lang].bad; input.select();
+      form.classList.remove('shake'); void form.offsetWidth; form.classList.add('shake');
+    }).catch(function () { btn.disabled = false; msg.textContent = T[lang].net; });
+  });
+})();
+</script>
+</body>
+</html>

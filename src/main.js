@@ -1,10 +1,11 @@
-// Bizee Brain — Puzzle 01: The Clockmaker's Chest
+// Bizzee Brain — Puzzle 01: The Clockmaker's Chest
 // Real 3D assets (Higgsfield → Meshy GLB) + code-built mechanisms placed on the model's real surface.
 // Controls: 2 fingers rotate/pinch, 1 finger slides a part on its groove, tap = binary action,
 // drag a loose object off the screen to store it in the bag.
 import * as THREE from '../vendor/three/three.module.min.js';
 import { RoomEnvironment } from '../vendor/three/addons/environments/RoomEnvironment.js';
 import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
+import { t, setLang, applyStatic, hintsText } from './i18n.js';
 
 const $ = (s) => document.querySelector(s);
 const V3 = THREE.Vector3;
@@ -161,13 +162,18 @@ function renderBag() {
 // ---------- difficulty ----------
 const r4 = () => 2 + Math.floor(Math.random() * 3); // 2..4 (the dials start on 1)
 const DIFFS = {
-  apprentice: { label: 'Apprentice', dials: 1, code: [], realLockBehind: false, hints: Infinity,
-    plateTitle: 'Bizee Brain', plateNote: 'Every secret has a mechanism.', video: 'assets/video/win.mp4' },
-  craftsman: { label: 'Craftsman', dials: 1, code: [r4()], realLockBehind: false, hints: 3,
-    plateTitle: 'Set the dial to', plateNote: '— the Clockmaker', video: 'assets/video/win.mp4' },
-  master: { label: 'Master', dials: 3, code: [1 + Math.floor(Math.random() * 4), r4(), 1 + Math.floor(Math.random() * 4)], realLockBehind: true, hints: 0,
-    plateTitle: 'Set the dials, left to right', plateNote: 'The true lock lies behind.', video: 'assets/video/win_master.mp4' },
+  apprentice: { dials: 1, code: [], realLockBehind: false, hints: Infinity, video: 'assets/video/win.mp4' },
+  craftsman: { dials: 1, code: [r4()], realLockBehind: false, hints: 3, video: 'assets/video/win.mp4' },
+  master: { dials: 3, code: [1 + Math.floor(Math.random() * 4), r4(), 1 + Math.floor(Math.random() * 4)], realLockBehind: true, hints: 0, video: 'assets/video/win_master.mp4' },
 };
+// texts follow the chosen language
+for (const [k, d] of Object.entries(DIFFS)) {
+  Object.defineProperties(d, {
+    label: { get: () => t('mode.' + k) },
+    plateTitle: { get: () => t('plate.' + k + '.title') },
+    plateNote: { get: () => t('plate.' + k + '.note') },
+  });
+}
 let DIFF = DIFFS.apprentice, MODE = 'apprentice';
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem('bb.' + k)); } catch (_) { return null; } },
@@ -216,7 +222,7 @@ function build({ base, lid, keyGltf }) {
   mk(B(0.03, sh * 0.7, 0.01), M.brass, -sw / 2 + 0.1, 0, 0.028, stripObj).castShadow = false;
   strip = part(stripObj, {
     type: 'slide', axis: new V3(1, 0, 0), base: stripObj.position.clone(), min: 0, max: 1.25, value: 0,
-    onTap() { wiggle(this); toast('This strip feels a little loose…'); },
+    onTap() { wiggle(this); toast(t('strip.loose')); },
   });
 
   // 2) brass dials hidden under the strip, numbered 1-4 (the pointer starts on 1)
@@ -247,7 +253,7 @@ function build({ base, lid, keyGltf }) {
         sfx.metal();
         const was = dialOn;
         dialOn = DIFF.code.length ? dials.every((q, j) => q.pos === DIFF.code[j]) : dials[0].pos !== 1;
-        if (dialOn && !was) setTimeout(() => { sfx.gears(); toast('Gears turn somewhere inside…'); }, 250);
+        if (dialOn && !was) setTimeout(() => { sfx.gears(); toast(t('gears')); }, 250);
         else if (!dialOn && was) setTimeout(() => sfx.thunk(), 200);
       },
     });
@@ -266,7 +272,7 @@ function build({ base, lid, keyGltf }) {
   panel = part(panelObj, {
     type: 'slide', axis: new V3(0, 0, -1), base: panelObj.position.clone(), min: 0, max: 1.05, value: 0,
     lock: () => !dialOn, lockMax: 0.03,
-    onTap() { wiggle(this); toast(dialOn ? 'The side panel moves now.' : 'The side panel won\'t budge.'); },
+    onTap() { wiggle(this); toast(dialOn ? t('panel.moves') : t('panel.stuck')); },
   });
 
   // 4) the key, lying on velvet behind the panel
@@ -282,7 +288,7 @@ function build({ base, lid, keyGltf }) {
   keyHome = { p: keyObj.position.clone(), q: keyObj.quaternion.clone(), s: keyObj.scale.clone() };
   key = part(keyObj, {
     type: 'pick', item: 'key', available: () => panel.value > 0.6,
-    onTap() { toast('A brass key. Drag it off the screen to keep it.'); },
+    onTap() { toast(t('key.found')); },
   });
 
   // 5) keyholes — the engraved escutcheons are part of the model (front, and a mirrored one on the back).
@@ -329,7 +335,7 @@ function build({ base, lid, keyGltf }) {
       onTap() {
         if (!keyInserted || !real) {
           sfx.rattle();
-          toast(real || DIFF.realLockBehind ? 'Locked. There\'s a keyhole…' : 'This keyhole is only decoration…');
+          toast(real || DIFF.realLockBehind ? t('lock.locked') : t('lock.decor'));
           return;
         }
         if (keyTurned) return;
@@ -339,7 +345,7 @@ function build({ base, lid, keyGltf }) {
       onDrop() {
         if (!real) {
           sfx.rattle();
-          toast(DIFF.realLockBehind ? 'The key slides in… but it will not turn. A fake!' : 'The key won\'t go in. This keyhole is a fake.');
+          toast(DIFF.realLockBehind ? t('lock.fake.master') : t('lock.fake'));
           return false;
         }
         keyInserted = true;
@@ -347,7 +353,7 @@ function build({ base, lid, keyGltf }) {
         k.rotation.y = Math.PI / 2; k.position.z = KL * 0.5 - KL * 0.3;
         holder.add(k); holder.traverse((o) => (o.userData.part = p));
         holder.position.z = 0.4; animate(holder.position, 'z', 0, 0.35, () => sfx.metal());
-        toast(DIFF.realLockBehind ? 'This one turns smoothly…' : 'The key slides in.');
+        toast(DIFF.realLockBehind ? t('lock.real.master') : t('lock.real'));
         return true;
       },
     });
@@ -427,11 +433,15 @@ function openLid() {
 
 // ---------- picking ----------
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
-function hitAt(x, y) {
+// the raycaster also hits hidden objects (a key already in the bag): skip them
+const shown = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+function hitAt(x, y, accept = null, reach = 0.25) {
   ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
-  const h = ray.intersectObject(box, true)[0];
-  return h ? { part: h.object.userData.part || null, point: h.point } : null;
+  // a part just behind the chest's surface still counts: fingers are wide and small parts sit in recesses
+  const hits = ray.intersectObject(box, true).filter((x) => shown(x.object)); if (!hits.length) return null;
+  const h = hits.find((x) => x.object.userData.part && (!accept || accept(x.object.userData.part)) && x.distance - hits[0].distance < reach) || hits[0];
+  return { part: h.object.userData.part || null, point: h.point, object: h.object };
 }
 function toScreen(v) { const p = v.clone().project(camera); return new THREE.Vector2((p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight); }
 
@@ -471,7 +481,7 @@ function viewTap() {
   if (taps.length < 3) return;
   taps = [];
   const near = SQUARE.reduce((best, q) => (Math.abs(q.dot(view.tq)) > Math.abs(best.dot(view.tq)) ? q : best));
-  if (Math.abs(near.dot(view.tq)) > 0.9995) { goView(HOME); toast('Start view'); } else { goView(near); toast('Face view'); }
+  if (Math.abs(near.dot(view.tq)) > 0.9995) { goView(HOME); toast(t('view.start')); } else { goView(near); toast(t('view.face')); }
   sfx.tick();
 }
 function twoState() {
@@ -488,7 +498,8 @@ canvas.addEventListener('pointerdown', (e) => {
   if (pointers.size > 2) return;
   vel.set(0, 0, 0);
   down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 };
-  active = hitAt(e.clientX, e.clientY)?.part || null;
+  // a lock sits just under the lid's lip: from above, the lip covers part of it, so reach a little further for locks
+  active = hitAt(e.clientX, e.clientY, (q) => !!q.drop, 0.6)?.part || hitAt(e.clientX, e.clientY)?.part || null;
   blockedOnce = false; lastTick = active?.value ?? 0;
   if (active?.type === 'slide') mode = 'slide';
   else if (active?.type === 'pick' && active.available()) mode = 'pick-wait';
@@ -543,7 +554,7 @@ function dragSlide(p, dx, dy) {
   const du = (dx * dir.x + dy * dir.y) / len2;
   const locked = p.lock && p.lock(); const max = locked ? p.lockMax : p.max;
   const v = THREE.MathUtils.clamp(p.value + du, p.min, max);
-  if (locked && v >= max && du > 0 && !blockedOnce) { blockedOnce = true; sfx.thunk(); toast('Something inside is blocking it.'); }
+  if (locked && v >= max && du > 0 && !blockedOnce) { blockedOnce = true; sfx.thunk(); toast(t('blocked')); }
   if (Math.abs(v - lastTick) > 0.08) { lastTick = v; sfx.tick(); }
   const wasAtMax = p.value >= p.max - 0.001;
   setSlide(p, v);
@@ -558,8 +569,8 @@ function releaseSlide(p) {
   }
 }
 function onSlideOpen(p) {
-  if (p === strip && !solved.strip) { solved.strip = true; setTimeout(() => toast('There\'s a little brass dial under it.'), 200); }
-  if (p === panel && !solved.panel) { solved.panel = true; setTimeout(() => toast('A hidden compartment!'), 200); }
+  if (p === strip && !solved.strip) { solved.strip = true; setTimeout(() => toast(t('dial.found')), 200); }
+  if (p === panel && !solved.panel) { solved.panel = true; setTimeout(() => toast(t('compartment')), 200); }
 }
 
 // carrying the key
@@ -583,13 +594,13 @@ function endCarry(x, y) {
   document.querySelectorAll('.slot').forEach((s) => s.classList.remove('glow'));
   if (edge(x, y)) {
     scene.remove(keyObj); keyObj.traverse((o) => (o.userData.part = null));
-    bag.push('key'); renderBag(); sfx.bag(); toast('Key added to your bag.');
+    bag.push('key'); renderBag(); sfx.bag(); toast(t('bag.added'));
     parts.splice(parts.indexOf(key), 1);
   } else returnCarry();
 }
 function returnCarry() {
   box.attach(keyObj); keyObj.position.copy(keyHome.p); keyObj.quaternion.copy(keyHome.q); keyObj.scale.copy(keyHome.s);
-  sfx.wood(); toast('Drag it off the screen to keep it.');
+  sfx.wood(); toast(t('bag.howto'));
 }
 
 // dragging from the bag onto the chest
@@ -604,32 +615,20 @@ document.querySelectorAll('.slot').forEach((slot) => {
     const up = (ev) => {
       slot.removeEventListener('pointermove', move); slot.removeEventListener('pointerup', up); slot.removeEventListener('pointercancel', up);
       ghost.style.display = 'none';
-      const h = hitAt(ev.clientX, ev.clientY);
+      const h = hitAt(ev.clientX, ev.clientY, (q) => q.drop === item, 0.6); // a lock half hidden by the lid still takes the key
       if (h?.part?.drop === item) { if (h.part.onDrop()) { bag.splice(i, 1); renderBag(); } }
-      else if (h) { sfx.wood(); toast('That doesn\'t go there.'); }
+      else if (h) { sfx.wood(); toast(t('wrong.place')); }
     };
     slot.addEventListener('pointermove', move); slot.addEventListener('pointerup', up); slot.addEventListener('pointercancel', up);
   });
 });
 
 // ---------- hints ----------
-const HINTS = [
-  ['The chest isn\'t as solid as it looks.', 'One of the strips on the front sits in a groove.', 'Slide the light wooden strip on the front to the right.'],
-  null, // stage 1 depends on the difficulty, see hintFor()
-  ['Gears turned inside. Look around the chest.', 'Check the right-hand side of the chest.', 'Slide the right side panel toward the back.'],
-  ['Something is resting on the velvet.', 'That key looks useful.', 'Drag the key off the screen to keep it.'],
-  null, // stage 4 depends on the difficulty
-  ['Almost there.', 'A key needs to turn.', 'Tap the key.'],
-];
 let hintsUsed = 0; const hintLevel = {};
 function hintFor(s) {
-  if (s === 1) return DIFF.code.length
-    ? ['You uncovered a numbered brass dial.', 'Clockmakers sign the underside of their work.', 'Turn the chest upside down: the plate underneath gives the number. Tap the dial until it points to it.']
-    : ['You uncovered something under the strip.', 'Small brass dials can be turned.', 'Tap the brass dial.'];
-  if (s === 4) return DIFF.realLockBehind
-    ? ['Two keyholes… only one is true.', 'Read the plate under the chest again.', 'Use the keyhole on the back of the chest.']
-    : ['Where does a key go?', 'The brass plate on the front has a keyhole.', 'Drag the key from your bag onto the keyhole.'];
-  return HINTS[s];
+  if (s === 1) return t(DIFF.code.length ? 'hint.1.code' : 'hint.1');
+  if (s === 4) return t(DIFF.realLockBehind ? 'hint.4.master' : 'hint.4');
+  return t('hint.' + s);
 }
 function stage() {
   if (keyInserted) return 5;
@@ -640,7 +639,7 @@ function stage() {
   return 0;
 }
 $('#hintBtn').addEventListener('click', () => {
-  if (hintsUsed >= DIFF.hints) { $('#hintText').textContent = 'No hints left. Trust your hands.'; $('#hint').classList.remove('hidden'); return; }
+  if (hintsUsed >= DIFF.hints) { $('#hintText').textContent = t('hint.none'); $('#hint').classList.remove('hidden'); return; }
   const s = stage(); const l = hintLevel[s] ?? 0;
   $('#hintText').textContent = hintFor(s)[Math.min(l, 2)];
   hintLevel[s] = l + 1; hintsUsed++;
@@ -655,7 +654,7 @@ const winVid = $('#winVid');
 function renderModes() {
   document.querySelectorAll('.mode').forEach((b) => {
     const best = store.get('best.' + b.dataset.mode);
-    b.querySelector('.best').textContent = best ? 'Best ' + fmt(best) : b.dataset.blurb;
+    b.querySelector('.best').textContent = best ? t('best', { t: fmt(best) }) : t('blurb.' + b.dataset.mode);
     b.classList.toggle('done', !!best);
   });
 }
@@ -671,15 +670,17 @@ function startGame(mode) {
   step = 'build'; build(models);
   step = 'scene'; box.quaternion.setFromEuler(new THREE.Euler(0.3, -0.6, 0)); goView(HOME);
   try { $('#introVid').pause(); } catch (_) { /* optional */ }
-  $('#level').textContent = `01 · ${DIFF.label}`;
+  $('#level').textContent = t('level', { mode: DIFF.label });
   $('#hintBtn').classList.toggle('hidden', DIFF.hints === 0);
   document.body.classList.add('playing');
   started = true; t0 = performance.now(); try { sfx.wood(); } catch (_) { /* optional */ }
-  setTimeout(() => toast(DIFF.realLockBehind ? 'Master mode. No hints. Nothing is what it seems.' : 'Open the chest.'), 900);
+  setTimeout(() => toast(DIFF.realLockBehind ? t('start.master') : t('start.normal')), 900);
   step = '';
 }
+applyStatic();
+document.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', () => { setLang(b.dataset.lang); renderModes(); }));
 document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => {
-  if (!models) { toast('Still loading the chest…'); return; }
+  if (!models) { toast(t('still.loading')); return; }
   try { startGame(b.dataset.mode); } catch (e) { console.error(e); window.__bootErr?.('Start failed at ' + step + ': ' + (e?.message || e) + (e?.stack ? '\n' + String(e.stack).split('\n').slice(0, 3).join('\n') : '')); }
 }));
 renderModes();
@@ -689,11 +690,11 @@ function showWin() {
     wrap.classList.add('hidden'); winVid.pause();
     const prev = store.get('best.' + MODE); const record = !prev || elapsed < prev;
     if (record) store.set('best.' + MODE, Math.round(elapsed));
-    $('#winTitle').textContent = MODE === 'master' ? 'MASTER' : 'SOLVED';
-    $('#winStats').textContent = `${DIFF.label} · ${fmt(elapsed)} · ${hintsUsed} hint${hintsUsed === 1 ? '' : 's'}` + (record ? ' · New record!' : '');
+    $('#winTitle').textContent = MODE === 'master' ? t('win.master') : t('win.solved');
+    $('#winStats').textContent = t('win.stats', { mode: DIFF.label, t: fmt(elapsed), hints: hintsText(hintsUsed) }) + (record ? t('win.record') : '');
     const next = MODE === 'apprentice' ? 'craftsman' : MODE === 'craftsman' ? 'master' : null;
     $('#nextBtn').classList.toggle('hidden', !next);
-    if (next) $('#nextBtn').textContent = `Try ${DIFFS[next].label}`;
+    if (next) $('#nextBtn').textContent = t('try', { mode: DIFFS[next].label });
     $('#nextBtn').dataset.next = next || '';
     $('#win').classList.remove('hidden');
   };
@@ -706,15 +707,37 @@ $('#againBtn').addEventListener('click', () => { location.hash = ''; location.re
 $('#nextBtn').addEventListener('click', (e) => { store.set('autostart', e.target.dataset.next); location.reload(); });
 
 // ---------- load ----------
-const gltf = new GLTFLoader();
-const loadGLB = (url) => new Promise((res) => gltf.load(url, (g) => res(g), undefined, (e) => { console.error(url, e); window.__bootErr?.('Load failed: ' + url.split('/').pop() + ' — ' + (e?.message || e)); res(null); }));
+// progress: the manager counts every file (models and their textures); the bar glides toward it
+const manager = new THREE.LoadingManager();
+const EXPECTED_FILES = 12; // 3 models + 9 textures
+// the model files carry most of the weight: follow their bytes (sizes as shipped), then count the textures
+const MODEL_BYTES = { 'chest_base.gltf.json': 1205176, 'chest_lid.gltf.json': 868405, 'key.gltf.json': 450850 };
+const gotBytes = {}; let filesFrac = 0;
+let loadTarget = 0, loadShown = 0, loadFailed = false;
+function updateTarget() {
+  const all = Object.values(MODEL_BYTES).reduce((a, b) => a + b, 0);
+  const got = Object.keys(MODEL_BYTES).reduce((a, k) => a + Math.min(gotBytes[k] || 0, MODEL_BYTES[k]), 0);
+  loadTarget = Math.max(loadTarget, 0.7 * got / all + 0.3 * filesFrac);
+}
+manager.onProgress = (url, done, total) => { filesFrac = done / Math.max(total, EXPECTED_FILES); updateTarget(); };
+function loadTick() {
+  if (loadFailed) return;
+  const goal = models ? 1 : Math.min(0.97, loadTarget + 0.03); // creep a little ahead so it never looks stuck
+  loadShown += (goal - loadShown) * (models ? 0.25 : 0.08);
+  const pct = models && goal - loadShown < 0.005 ? 100 : Math.min(99, Math.round(loadShown * 100));
+  $('#loadFill').style.width = pct + '%'; $('#loadPct').textContent = pct + '%';
+  $('#loadMsg').textContent = models ? t('load.ready') : t('load.' + Math.min(4, Math.floor(loadShown * 5)));
+  if (pct === 100) { setTimeout(() => $('#modes').classList.remove('loading'), 250); return; }
+  requestAnimationFrame(loadTick);
+}
+requestAnimationFrame(loadTick);
+const gltf = new GLTFLoader(manager);
+const loadGLB = (url) => new Promise((res) => gltf.load(url, (g) => res(g), (e) => { gotBytes[url.split('/').pop()] = e.loaded; updateTarget(); }, (e) => { console.error(url, e); window.__bootErr?.('Load failed: ' + url.split('/').pop() + ' — ' + (e?.message || e)); res(null); }));
 let models = null;
-$('#modes').classList.add('loading');
 window.__bbBooted = true;
 Promise.all(['assets/models/chest_base.gltf.json', 'assets/models/chest_lid.gltf.json', 'assets/models/key.gltf.json'].map(loadGLB)).then(([b, l, k]) => {
-  if (!b) { $('.loadingNote').textContent = 'Could not load the chest. Check your connection and reload.'; return; }
+  if (!b) { loadFailed = true; $('#loadMsg').textContent = t('load.failed'); return; }
   models = { base: b.scene, lid: l?.scene || null, keyGltf: k };
-  $('#modes').classList.remove('loading');
   window.__bb.ready = true;
   const auto = store.get('autostart'); store.set('autostart', null);
   if (auto && DIFFS[auto]) startGame(auto);
@@ -754,4 +777,4 @@ addEventListener('resize', () => {
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('dblclick', (e) => e.preventDefault());
 // debug hook for automated checks
-window.__bb = { hitAt: (x, y) => { const h = hitAt(x, y); return h ? (h.part ? (h.part === keyhole ? "keyhole" : h.part.type) : h.object?.name || "mesh") : null; }, get strip() { return strip; }, get panel() { return panel; }, get key() { return key; }, get keyhole() { return keyhole; }, stage: () => stage(), start: (m) => startGame(m), stopSpin: () => { vel.set(0, 0, 0); }, view, goView, viewTap, setView: (x, y) => { box.rotation.set(x, y, 0); goView(box.quaternion); }, get code() { return DIFF.code; }, get dials() { return dials.map((d) => d.pos); }, get dialObjs() { return dials.map((d) => d.obj); }, get dialOn() { return dialOn; }, box, camera };
+window.__bb = { hitsAt: (x, y) => { ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); return ray.intersectObject(box, true).slice(0, 6).map((h) => { const n = []; let o = h.object; while (o && o !== box) { n.push(o.name || o.type); o = o.parent; } return [n.join('<'), +h.distance.toFixed(3), !!h.object.userData.part]; }); }, hitAt: (x, y) => { const h = hitAt(x, y); return h ? (h.part ? (h.part === keyhole ? "keyhole" : h.part.type) : h.object?.name || "mesh") : null; }, get strip() { return strip; }, get panel() { return panel; }, get key() { return key; }, get keyhole() { return keyhole; }, stage: () => stage(), start: (m) => startGame(m), stopSpin: () => { vel.set(0, 0, 0); }, view, goView, viewTap, setView: (x, y) => { box.rotation.set(x, y, 0); goView(box.quaternion); }, get code() { return DIFF.code; }, get dials() { return dials.map((d) => d.pos); }, get dialObjs() { return dials.map((d) => d.obj); }, get dialOn() { return dialOn; }, box, camera };
