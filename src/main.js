@@ -2,9 +2,9 @@
 // Real 3D assets (Higgsfield → Meshy GLB) + code-built mechanisms placed on the model's real surface.
 // Controls: 2 fingers rotate/pinch, 1 finger slides a part on its groove, tap = binary action,
 // drag a loose object off the screen to store it in the bag.
-import * as THREE from 'three';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as THREE from '../vendor/three/three.module.min.js';
+import { RoomEnvironment } from '../vendor/three/addons/environments/RoomEnvironment.js';
+import { GLTFLoader } from '../vendor/three/addons/loaders/GLTFLoader.js';
 
 const $ = (s) => document.querySelector(s);
 const V3 = THREE.Vector3;
@@ -673,10 +673,12 @@ $('#nextBtn').addEventListener('click', (e) => { store.set('autostart', e.target
 
 // ---------- load ----------
 const gltf = new GLTFLoader();
-const loadGLB = (url) => new Promise((res) => gltf.load(url, (g) => res(g), undefined, () => res(null)));
+const loadGLB = (url) => new Promise((res) => gltf.load(url, (g) => res(g), undefined, (e) => { console.error(url, e); window.__bootErr?.('Load failed: ' + url.split('/').pop() + ' — ' + (e?.message || e)); res(null); }));
 let models = null;
 $('#modes').classList.add('loading');
+window.__bbBooted = true;
 Promise.all(['assets/models/chest_base.gltf.json', 'assets/models/chest_lid.gltf.json', 'assets/models/key.gltf.json'].map(loadGLB)).then(([b, l, k]) => {
+  if (!b) { $('.loadingNote').textContent = 'Could not load the chest. Check your connection and reload.'; return; }
   models = { base: b.scene, lid: l?.scene || null, keyGltf: k };
   $('#modes').classList.remove('loading');
   window.__bb.ready = true;

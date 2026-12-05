@@ -13,11 +13,19 @@
 <link rel="icon" href="icons/icon-192.png">
 <title>Bizee Brain</title>
 <link rel="stylesheet" href="src/style.css">
-<script type="importmap">
-{ "imports": {
-  "three": "./vendor/three/three.module.min.js",
-  "three/addons/": "./vendor/three/addons/"
-} }
+<script>
+// Shows any startup error on screen, so a phone user can report it.
+(function () {
+  function show(msg) {
+    var d = document.getElementById('bootErr');
+    if (!d) { d = document.createElement('div'); d.id = 'bootErr'; document.body.appendChild(d); }
+    d.textContent += (d.textContent ? '\n' : '') + msg;
+  }
+  window.__bootErr = show;
+  window.addEventListener('error', function (e) { show('Error: ' + (e.message || e) + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : '')); });
+  window.addEventListener('unhandledrejection', function (e) { show('Error: ' + (e.reason && (e.reason.message || e.reason))); });
+  setTimeout(function () { if (!window.__bbBooted) show('The game did not start. Please update iOS/Safari, or send a screenshot of this.'); }, 12000);
+})();
 </script>
 </head>
 <body>
