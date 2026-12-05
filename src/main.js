@@ -627,29 +627,30 @@ function renderModes() {
     b.classList.toggle('done', !!best);
   });
 }
+let step = '';
 function startGame(mode) {
-  MODE = mode; DIFF = DIFFS[mode];
-  actx().resume?.();
+  step = 'mode'; MODE = mode; DIFF = DIFFS[mode];
+  step = 'menu'; $('#start').classList.add('hidden'); $('#hud').classList.remove('hidden'); $('#bag').classList.remove('hidden');
+  step = 'audio'; try { actx().resume?.(); } catch (_) { /* sound is optional */ }
   // unlock the win video for sound on iOS: it must first be played inside a tap
-  winVid.src = DIFF.video; winVid.muted = false;
-  winVid.play().then(() => { winVid.pause(); winVid.currentTime = 0; }).catch(() => {});
-  const el = document.documentElement;
+  step = 'video'; try { winVid.src = DIFF.video; winVid.muted = false; const p = winVid.play(); p?.then?.(() => { winVid.pause(); winVid.currentTime = 0; }).catch?.(() => {}); } catch (_) { /* optional */ }
+  step = 'fullscreen'; const el = document.documentElement;
   try { const r = (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el); r?.catch?.(() => {}); } catch (_) { /* iOS Safari */ }
-  build(models);
-  box.rotation.set(0.3, -0.6, 0);
-  $('#introVid').pause();
-  $('#start').classList.add('hidden'); $('#hud').classList.remove('hidden'); $('#bag').classList.remove('hidden');
+  step = 'build'; build(models);
+  step = 'scene'; box.rotation.set(0.3, -0.6, 0);
+  try { $('#introVid').pause(); } catch (_) { /* optional */ }
   $('#level').textContent = `01 · ${DIFF.label}`;
   $('#hintBtn').classList.toggle('hidden', DIFF.hints === 0);
   document.body.classList.add('playing');
-  started = true; t0 = performance.now(); sfx.wood();
+  started = true; t0 = performance.now(); try { sfx.wood(); } catch (_) { /* optional */ }
   const q0 = box.quaternion.clone(), q1 = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.32, -0.5, 0));
   const st = { t: 0 }; const tw = animate(st, 't', 1, 1.1, null, easeInOut); tw.onStep = () => box.quaternion.slerpQuaternions(q0, q1, st.t);
   setTimeout(() => toast(DIFF.realLockBehind ? 'Master mode. No hints. Nothing is what it seems.' : 'Open the chest.'), 900);
+  step = '';
 }
 document.querySelectorAll('.mode').forEach((b) => b.addEventListener('click', () => {
   if (!models) { toast('Still loading the chest…'); return; }
-  try { startGame(b.dataset.mode); } catch (e) { console.error(e); window.__bootErr?.('Start failed: ' + (e?.message || e) + (e?.stack ? '\n' + String(e.stack).split('\n').slice(0, 3).join('\n') : '')); }
+  try { startGame(b.dataset.mode); } catch (e) { console.error(e); window.__bootErr?.('Start failed at ' + step + ': ' + (e?.message || e) + (e?.stack ? '\n' + String(e.stack).split('\n').slice(0, 3).join('\n') : '')); }
 }));
 renderModes();
 function showWin() {
