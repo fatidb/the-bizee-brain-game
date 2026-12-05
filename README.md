@@ -42,7 +42,7 @@ Three.js r170 is vendored in `vendor/three` (MIT).
 
 ## Tests
 Serve the folder on port 8099 (`python3 -m http.server 8099`), then run with Node and Playwright:
-- `MODE=apprentice|craftsman|master node tests/playthrough.test.js`: solves a whole mode with real touches, step by step
+- `MODE=apprentice|craftsman|master node tests/playthrough.test.js`: solves a whole mode with real touches, step by step, and checks after every step that no part floats (`tests/floating.js`)
 - `node tests/mobile-start.test.js`: emulated iPhone on a plain-http address, the menu starts a game
 - `node tests/view.test.js`: free rotation and the triple-tap face / start view
 - `BB_URL=<gated address> BB_CODE=<code> node tests/gate.test.js`: the access gate

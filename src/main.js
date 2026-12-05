@@ -361,20 +361,20 @@ function build({ keyGltf }) {
   mk(B(dw - 0.08, 0.015, 0.46), M.birch, 0, -dh / 2 + 0.02, -0.25, drawerObj);
   for (const s of [-1, 1]) mk(B(0.015, dh - 0.05, 0.46), M.birch, s * (dw / 2 - 0.05), -0.02, -0.25, drawerObj);
   mk(B(dw - 0.08, dh - 0.05, 0.015), M.birch, 0, -0.02, -0.47, drawerObj);
-  P.drawer = slidePart(drawerObj, new V3(0, 0, 1), 0.5, {
+  P.drawer = slidePart(drawerObj, new V3(0, 0, 1), 0.4, { // the tray never leaves the opening
     openMsg: 'drawer.open', lock: () => (tier === 2 ? !F.leversOk : !F.trainA), lockMax: 0.015,
     onTap() { wiggle(this); toast(t(this.lock() ? 'drawer.stuck' : 'drawer.moves')); },
   });
   const inDrawer = tier === 2 ? makeGear() : makeKey();
   inDrawer.position.set(0, -dh / 2 + 0.04, -0.2); inDrawer.rotation.x = -Math.PI / 2; if (tier < 2) inDrawer.scale.set(1, 1, 0.55);
   drawerObj.add(inDrawer);
-  if (tier === 2) P.gearB = pickPart(inDrawer, 'gear', () => P.drawer.value > 0.4, 'gear.found', { id: 'gearB' });
-  else P.key = key = pickPart(inDrawer, 'key', () => P.drawer.value > 0.4, 'key.found', { id: 'key' });
+  if (tier === 2) P.gearB = pickPart(inDrawer, 'gear', () => P.drawer.value > 0.3, 'gear.found', { id: 'gearB' });
+  else P.key = key = pickPart(inDrawer, 'key', () => P.drawer.value > 0.3, 'key.found', { id: 'key' });
 
   // ----- RIGHT: a panel on rails, the dial frees it; behind it a gear (and the lever code) -----
   const py = 0.02, ph = 0.72, pd = 1.15, pz0 = zMax - 0.22 - pd / 2, cz = pz0 + 0.12, off = 0.06;
   for (const sx of [-1, 1]) {
-    for (const s of [-1, 1]) mk(B(off, 0.04, 2.3), M.amber, sx * (xMax + off / 2), py + s * (ph / 2 + 0.03), 0, box);
+    for (const s of [-1, 1]) mk(B(off + 0.05, 0.05, 2.3), M.amber, sx * (xMax + (off + 0.05) / 2), py + s * (ph / 2 + 0.015), 0, box); // grooved rails hold the panel's edges
     const felt = mk(new THREE.PlaneGeometry(0.82, ph * 0.72), M.velvet, sx * (xMax + 0.002), py, cz, box); felt.rotation.y = sx * Math.PI / 2; felt.castShadow = false;
   }
   const panelObj = mk(B(0.04, ph, pd), M.amber, xMax + off + 0.02, py, pz0, box);
@@ -403,7 +403,7 @@ function build({ keyGltf }) {
   const lp = mk(new THREE.CylinderGeometry(0.026, 0.026, 0.02, 20), M.brass, 0, 0, 0, latch); lp.rotation.z = Math.PI / 2;
   mk(B(0.014, 0.04, 0.17), M.teal, -0.012, 0, -0.05, latch);
   latch.add(hitProxy(0.08, 0.16, 0.24, 0, 0, -0.04));
-  mk(B(0.04, 0.06, 0.06), M.edge, -(xMax + 0.025), py + ph / 2 - 0.12, pz0 - pd / 2 - 0.05, box); // the keeper the latch hooks behind
+  mk(B(0.04, 0.06, 0.06), M.edge, -(xMax + 0.02), py + ph / 2 - 0.12, pz0 - pd / 2 - 0.05, box); // the keeper the latch hooks behind
   P.latch = part(latch, {
     type: 'tap',
     onTap() {
@@ -490,7 +490,7 @@ function build({ keyGltf }) {
   if (tier === 2) {
     const cv = mk(B(1.0, 0.42, 0.03), M.amber, 0, ly, zMin - 0.075, box);
     mk(B(0.03, 0.2, 0.006), M.burn, -0.45, 0, -0.016, cv).castShadow = false;
-    for (const s of [-1, 1]) mk(B(1.95, 0.03, 0.05), M.amber, 0.45, ly + s * 0.235, zMin - 0.07, box);
+    for (const s of [-1, 1]) mk(B(1.95, 0.04, 0.1), M.amber, 0.45, ly + s * 0.215, zMin - 0.05, box); // rails on the wall, over the cover's edges
     P.backCover = slidePart(cv, new V3(1, 0, 0), 0.95, {
       openMsg: 'levers.found', lock: () => !F.trainA, lockMax: 0.02,
       onTap() { wiggle(this); toast(t(this.lock() ? 'cover.stuck' : 'panel.moves')); },
@@ -532,7 +532,7 @@ function build({ keyGltf }) {
   keyhole = front;
   if (DIFF.realLockBehind) {
     keyhole = makeLock(new V3(0, ky, zMin), true, true);
-    for (const s of [-1, 1]) mk(B(1.0, 0.03, 0.04), M.amber, -0.25, ky + s * 0.2, zMin - 0.02, box);
+    for (const s of [-1, 1]) mk(B(1.0, 0.03, 0.045), M.amber, -0.25, ky + s * 0.19, zMin - 0.0225, box);
     const sh2 = mk(B(0.36, 0.36, 0.016), M.teal, 0, ky, zMin - 0.032, box);
     mk(new THREE.TorusGeometry(0.07, 0.01, 8, 24), M.burn, 0, 0, -0.009, sh2);
     P.shutter = slidePart(sh2, new V3(-1, 0, 0), 0.42, { onTap() { wiggle(this); } });
@@ -549,7 +549,8 @@ function build({ keyGltf }) {
   }), 0, yMin - 0.003, 0, box);
   plate.rotation.x = Math.PI / 2;
   if (tier >= 1) {
-    const cov = mk(B(1.62, 0.02, 0.98), M.teal, 0, yMin - 0.016, 0, box);
+    const cov = mk(B(1.62, 0.02, 0.98), M.teal, 0, yMin - 0.0115, 0, box);
+    for (const s of [-1, 1]) mk(B(0.03, 0.025, 2.0), M.amber, s * 0.825, yMin - 0.0125, 0.35, box); // guides
     mk(B(0.3, 0.006, 0.03), M.burn, 0, -0.011, 0.4, cov).castShadow = false;
     P.cover = slidePart(cov, new V3(0, 0, 1), 1.0, { openMsg: 'cover.open', onTap() { wiggle(this); } });
   }
@@ -594,7 +595,7 @@ function build({ keyGltf }) {
       F.ringsOpen = true;
       setTimeout(() => {
         sfx.clack(); sfx.gears(); ringKey.visible = true;
-        animate(ringG.position, 'y', HL + 0.08, 0.35, () => animate(ringG.position, 'x', 0.85, 0.6, () => toast(t('rings.open'))));
+        animate(ringG.position, 'y', HL + 0.08, 0.35, () => animate(ringG.position, 'x', 0.85, 0.6, () => animate(ringG.position, 'y', HL, 0.25, () => { sfx.wood(); toast(t('rings.open')); }))); // lift, slide aside, settle back on the lid
       }, 250);
     };
   }

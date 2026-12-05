@@ -5,6 +5,7 @@ const URL = process.env.BB_URL || 'http://localhost:8099/';
 const OUT = (process.env.BB_OUT || require('os').tmpdir()) + '/';
 const MODE = process.env.MODE || 'apprentice';
 const { chromium, devices } = require('playwright');
+const floating = require('./floating.js');
 const VIEWS = { front: [0.3, -0.3], right: [0.3, -1.25], left: [0.3, 1.25], back: [0.3, Math.PI + 0.35], top: [1.05, -0.2], bottom: [-1.15, -0.2] };
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
@@ -57,11 +58,13 @@ const VIEWS = { front: [0.3, -0.3], right: [0.3, -1.25], left: [0.3, 1.25], back
   const steps = await p.evaluate(() => __bb.steps());
   console.log(MODE, steps.length, 'steps');
   let ok = true;
+  const fl0 = await floating(p); if (fl0.length) { console.log('FLOATING at start', fl0); ok = false; }
   for (const id of steps) {
     const [face, fn] = ACT[id];
     await view(face); await fn();
     const d = await done(id);
     console.log((d ? 'ok  ' : 'FAIL') + ' ' + id, await p.evaluate(() => __bb.stepsDone() + '/' + __bb.steps().length), await p.textContent('#toast'));
+    const fl = await floating(p); if (fl.length) { console.log('FLOATING after ' + id, fl); ok = false; }
     if (!d) { ok = false; await p.screenshot({ path: OUT + `fail_${MODE}_${id}.png` }); break; }
     if (['strip', 'panelL', 'drawer', 'rings'].includes(id)) await p.screenshot({ path: OUT + `${MODE}_${id}.png` });
   }
