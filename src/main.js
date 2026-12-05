@@ -317,8 +317,7 @@ function build({ base, lid, keyGltf }) {
       let run = [], bestRun = [];
       for (const y of ys) { if (run.length && y - run[run.length - 1] > 0.015) run = []; run.push(y); if (run.length > bestRun.length && run.length < 40) bestRun = run.slice(); }
       if (bestRun.length > 5) by = (bestRun[0] + bestRun[bestRun.length - 1]) / 2;
-      window.__bbBrass = { n: ys.length, run: bestRun.length, by };
-    } catch (e) { window.__bbBrass = { err: String(e) }; }
+    } catch (e) { console.warn('brass search failed', e); }
   }
   const realIsBack = hasBack;
   const makeLock = (pos, back, real) => {
@@ -422,8 +421,7 @@ function openLid() {
   animate(gem.position, 'y', gem.position.y + 0.75, 2.2, null, easeInOut);
   setTimeout(() => sfx.chime(), 350);
   // bring the open chest to face the camera
-  const q0 = box.quaternion.clone(), q1 = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.35, -0.35, 0));
-  const st = { t: 0 }; const tw = animate(st, 't', 1, 1.6, null, easeInOut); tw.onStep = () => box.quaternion.slerpQuaternions(q0, q1, st.t);
+  goView(new THREE.Quaternion().setFromEuler(new THREE.Euler(0.35, -0.35, 0)));
   setTimeout(showWin, 2600);
 }
 
@@ -440,15 +438,45 @@ function toScreen(v) { const p = v.clone().project(camera); return new THREE.Vec
 // ---------- input ----------
 const pointers = new Map();
 let mode = null, active = null, down = null, twoPrev = null, blockedOnce = false, lastTick = 0;
-const vel = { x: 0, y: 0 };
-const AX = new V3(1, 0, 0), AY = new V3(0, 1, 0), tmpQ = new THREE.Quaternion();
+// Free rotation on every axis (trackball). Gestures turn a target orientation; the frame loop
+// glides the chest toward it and keeps a fling spinning with decaying angular velocity.
+const vel = new V3(); // angular velocity, world axes, rad/s
+const view = { tq: new THREE.Quaternion(), lastMove: 0 };
+const HOME = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.32, -0.5, 0));
+const tmpQ = new THREE.Quaternion(), tmpV = new V3(), ZAXIS = new V3(0, 0, 1);
+function spin(axis, angle) {
+  view.tq.premultiply(tmpQ.setFromAxisAngle(axis, angle)).normalize();
+  const now = performance.now(), dt = THREE.MathUtils.clamp((now - view.lastMove) / 1000, 0.008, 0.1); view.lastMove = now;
+  vel.multiplyScalar(0.4).addScaledVector(axis, (angle / dt) * 0.6);
+}
 function rotateBox(dx, dy) {
-  box.quaternion.premultiply(tmpQ.setFromAxisAngle(AY, dx * 0.0085));
-  box.quaternion.premultiply(tmpQ.setFromAxisAngle(AX, dy * 0.0085));
+  const len = Math.hypot(dx, dy); if (len < 0.01) return;
+  spin(tmpV.set(dy / len, dx / len, 0), len * 0.0085);
+}
+function twistBox(angle) { if (Math.abs(angle) > 0.0005) spin(ZAXIS, -angle); }
+function goView(q) { view.tq.copy(q); if (view.tq.dot(box.quaternion) < 0) view.tq.set(-q.x, -q.y, -q.z, -q.w); vel.set(0, 0, 0); }
+// the 24 orientations where every side of the chest is square to the screen
+const SQUARE = (() => {
+  const out = [], e = new THREE.Euler(), q = new THREE.Quaternion(), r = Math.PI / 2;
+  for (let x = 0; x < 4; x++) for (let y = 0; y < 4; y++) for (let z = 0; z < 4; z++) {
+    q.setFromEuler(e.set(x * r, y * r, z * r));
+    if (!out.some((o) => Math.abs(o.dot(q)) > 0.999)) out.push(q.clone());
+  }
+  return out;
+})();
+// triple tap on the chest or empty space: snap the nearest side square to you <-> back to the start view
+let taps = [];
+function viewTap() {
+  const now = performance.now(); taps = taps.filter((t) => now - t < 700); taps.push(now);
+  if (taps.length < 3) return;
+  taps = [];
+  const near = SQUARE.reduce((best, q) => (Math.abs(q.dot(view.tq)) > Math.abs(best.dot(view.tq)) ? q : best));
+  if (Math.abs(near.dot(view.tq)) > 0.9995) { goView(HOME); toast('Start view'); } else { goView(near); toast('Face view'); }
+  sfx.tick();
 }
 function twoState() {
   const [a, b] = [...pointers.values()];
-  return { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) };
+  return { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y), ang: Math.atan2(b.y - a.y, b.x - a.x) };
 }
 let started = false;
 
@@ -458,7 +486,7 @@ canvas.addEventListener('pointerdown', (e) => {
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pointers.size === 2) { cancelSingle(); mode = 'two'; twoPrev = twoState(); return; }
   if (pointers.size > 2) return;
-  vel.x = vel.y = 0;
+  vel.set(0, 0, 0);
   down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: 0 };
   active = hitAt(e.clientX, e.clientY)?.part || null;
   blockedOnce = false; lastTick = active?.value ?? 0;
@@ -471,13 +499,15 @@ canvas.addEventListener('pointermove', (e) => {
   const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
   if (mode === 'two' && pointers.size === 2) {
     const s = twoState(); const mx = s.cx - twoPrev.cx, my = s.cy - twoPrev.cy;
-    rotateBox(mx, my); vel.x = mx; vel.y = my;
-    if (twoPrev.d > 10) { zoom = THREE.MathUtils.clamp(zoom * (twoPrev.d / s.d), 0.45, 1.5); fitCamera(); }
+    rotateBox(mx, my);
+    let da = s.ang - twoPrev.ang; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI;
+    twistBox(da);
+    if (twoPrev.d > 10 && Math.abs(s.d - twoPrev.d) > 0.6) { zoom = THREE.MathUtils.clamp(zoom * (twoPrev.d / s.d), 0.45, 1.5); fitCamera(); }
     twoPrev = s; return;
   }
   if (!down) return;
   down.moved += Math.hypot(dx, dy);
-  if (mode === 'rotate') { rotateBox(dx, dy); vel.x = dx; vel.y = dy; }
+  if (mode === 'rotate') rotateBox(dx, dy);
   else if (mode === 'slide') dragSlide(active, dx, dy);
   else if (mode === 'pick-wait' && down.moved > 8) { startCarry(e.clientX, e.clientY); mode = 'carry'; }
   else if (mode === 'carry') moveCarry(e.clientX, e.clientY);
@@ -485,13 +515,15 @@ canvas.addEventListener('pointermove', (e) => {
 function endPointer(e) {
   if (!pointers.has(e.pointerId)) return;
   pointers.delete(e.pointerId);
-  if (mode === 'two') { if (pointers.size === 0) mode = null; return; }
+  if (mode === 'two') { if (pointers.size === 0) { mode = null; if (performance.now() - view.lastMove > 80) vel.set(0, 0, 0); } return; }
   if (!down) return;
   const isTap = down.moved < 8 && performance.now() - down.t < 400;
   if (isTap && active?.onTap) active.onTap();
+  else if (isTap && !active) viewTap();
+  if (mode === 'rotate' && performance.now() - view.lastMove > 80) vel.set(0, 0, 0); // held still before lifting: no fling
   if (mode === 'slide') releaseSlide(active);
   if (mode === 'carry') endCarry(e.clientX, e.clientY);
-  if (mode !== 'rotate') vel.x = vel.y = 0;
+  if (mode !== 'rotate') vel.set(0, 0, 0);
   mode = null; active = null; down = null;
 }
 canvas.addEventListener('pointerup', endPointer);
@@ -637,14 +669,12 @@ function startGame(mode) {
   step = 'fullscreen'; const el = document.documentElement;
   try { const r = (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el); r?.catch?.(() => {}); } catch (_) { /* iOS Safari */ }
   step = 'build'; build(models);
-  step = 'scene'; box.rotation.set(0.3, -0.6, 0);
+  step = 'scene'; box.quaternion.setFromEuler(new THREE.Euler(0.3, -0.6, 0)); goView(HOME);
   try { $('#introVid').pause(); } catch (_) { /* optional */ }
   $('#level').textContent = `01 · ${DIFF.label}`;
   $('#hintBtn').classList.toggle('hidden', DIFF.hints === 0);
   document.body.classList.add('playing');
   started = true; t0 = performance.now(); try { sfx.wood(); } catch (_) { /* optional */ }
-  const q0 = box.quaternion.clone(), q1 = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.32, -0.5, 0));
-  const st = { t: 0 }; const tw = animate(st, 't', 1, 1.1, null, easeInOut); tw.onStep = () => box.quaternion.slerpQuaternions(q0, q1, st.t);
   setTimeout(() => toast(DIFF.realLockBehind ? 'Master mode. No hints. Nothing is what it seems.' : 'Open the chest.'), 900);
   step = '';
 }
@@ -695,8 +725,13 @@ const clock = new THREE.Clock();
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (started && !opened) { elapsed = (performance.now() - t0) / 1000; $('#timer').textContent = fmt(elapsed); }
-  if (!started) box.rotateOnWorldAxis(AY, dt * 0.25);
-  if (!mode && (Math.abs(vel.x) > 0.05 || Math.abs(vel.y) > 0.05)) { const k = dt * 60; rotateBox(vel.x * k, vel.y * k); const f = Math.pow(0.9, k); vel.x *= f; vel.y *= f; }
+  if (!started) view.tq.premultiply(tmpQ.setFromAxisAngle(tmpV.set(0, 1, 0), dt * 0.25));
+  const sp = vel.length();
+  if (mode !== 'rotate' && mode !== 'two' && sp > 0.02) {
+    view.tq.premultiply(tmpQ.setFromAxisAngle(tmpV.copy(vel).divideScalar(sp), sp * dt)).normalize();
+    vel.multiplyScalar(Math.exp(-dt * 4.5));
+  }
+  box.quaternion.slerp(view.tq, 1 - Math.exp(-dt * 22));
   for (let i = tweens.length - 1; i >= 0; i--) {
     const tw = tweens[i]; tw.t = Math.min(1, tw.t + dt / tw.dur);
     tw.obj[tw.prop] = tw.from + (tw.to - tw.from) * tw.ease(tw.t);
@@ -719,4 +754,4 @@ addEventListener('resize', () => {
 document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('dblclick', (e) => e.preventDefault());
 // debug hook for automated checks
-window.__bb = { hitAt: (x, y) => { const h = hitAt(x, y); return h ? (h.part ? (h.part === keyhole ? "keyhole" : h.part.type) : h.object?.name || "mesh") : null; }, get strip() { return strip; }, get panel() { return panel; }, get key() { return key; }, get keyhole() { return keyhole; }, stage: () => stage(), start: (m) => startGame(m), stopSpin: () => { vel.x = vel.y = 0; }, get code() { return DIFF.code; }, get dials() { return dials.map((d) => d.pos); }, get dialObjs() { return dials.map((d) => d.obj); }, get dialOn() { return dialOn; }, box, camera };
+window.__bb = { hitAt: (x, y) => { const h = hitAt(x, y); return h ? (h.part ? (h.part === keyhole ? "keyhole" : h.part.type) : h.object?.name || "mesh") : null; }, get strip() { return strip; }, get panel() { return panel; }, get key() { return key; }, get keyhole() { return keyhole; }, stage: () => stage(), start: (m) => startGame(m), stopSpin: () => { vel.set(0, 0, 0); }, view, goView, viewTap, setView: (x, y) => { box.rotation.set(x, y, 0); goView(box.quaternion); }, get code() { return DIFF.code; }, get dials() { return dials.map((d) => d.pos); }, get dialObjs() { return dials.map((d) => d.obj); }, get dialOn() { return dialOn; }, box, camera };

@@ -1,0 +1,32 @@
+# VPS deploy (Hostinger Docker Manager, project "bizee-brain", port 8781).
+# "fetch" clones the repo into a volume and keeps the current files if the clone fails;
+# "web" serves them with nginx. Redeploy = restart the project (the repo must be readable).
+services:
+  fetch:
+    image: alpine/git:latest
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        rm -rf /tmp/src &&
+        if git clone --depth 1 https://github.com/fatidb/the-bizee-brain-game /tmp/src; then
+          rm -rf /tmp/src/.git /site/new && cp -r /tmp/src /site/new &&
+          rm -rf /site/old && (mv /site/html /site/old 2>/dev/null || true) &&
+          mv /site/new /site/html && echo BIZEE_DEPLOYED;
+        else
+          echo 'BIZEE_FETCH_FAILED - keeping the current files';
+        fi
+    volumes: [site:/site]
+    restart: "no"
+  web:
+    image: nginx:alpine
+    ports: ["8781:80"]
+    volumes: [site:/site:ro]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >
+        sed -i 's#/usr/share/nginx/html#/site/html#' /etc/nginx/conf.d/default.conf &&
+        printf 'gzip on;\ngzip_types application/json application/javascript text/css application/manifest+json;\ngzip_min_length 1024;\n' > /etc/nginx/conf.d/gzip.conf &&
+        exec nginx -g 'daemon off;'
+    restart: unless-stopped
+volumes:
+  site:
